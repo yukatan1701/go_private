@@ -283,6 +283,27 @@ func growslice(oldPtr unsafe.Pointer, newLen, oldCap, num int, et *_type) slice 
 	}
 	memmove(p, oldPtr, lenmem)
 
+	// Collect growslice statistics.
+	//
+	// Since we are only interested in heap allocations, appends handled
+	// entirely by growsliceBuf and growths of zero-size elements are not
+	// traced.
+	//
+	// Growslice may also run on the g0 stack (for example, timer heap
+	// growth on behalf of a parked goroutine), where there is no running
+	// goroutine to attribute the event to. Only trace growths from the
+	// goroutine's own stack.
+	if traceGrowsliceEnabled() {
+		gp := getg()
+		if gp == gp.m.curg {
+			trace := traceAcquire()
+			if trace.ok() {
+				trace.Growslice(uintptr(oldPtr), uintptr(p), oldCap, newcap)
+				traceRelease(trace)
+			}
+		}
+	}
+
 	return slice{p, newLen, newcap}
 }
 

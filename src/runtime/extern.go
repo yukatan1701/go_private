@@ -225,6 +225,9 @@ It is a comma-separated list of name=val pairs setting these named variables:
 	applies if a program is built with GOEXPERIMENT=exectracer2. Used primarily for testing
 	and debugging the execution tracer.
 
+	tracegrowslice: setting tracegrowslice=1 forces the execution tracer to
+	include detailed trace data about slice growth events.
+
 	tracecheckstackownership: setting tracecheckstackownership=1 enables a debug check in the
 	execution tracer to double-check stack ownership before taking a stack trace.
 

@@ -160,6 +160,14 @@ func traceAllocFreeEnabled() bool {
 	return trace.enabledWithAllocFree
 }
 
+// traceGrowsliceEnabled reports whether the trace is currently enabled
+// and growslice events are also enabled.
+//
+//go:nosplit
+func traceGrowsliceEnabled() bool {
+	return trace.enabledGrowslice
+}
+
 // traceShuttingDown returns true if the trace is currently shutting down.
 func traceShuttingDown() bool {
 	return trace.shutdown.Load()
@@ -607,6 +615,15 @@ func (tl traceLocker) GoDestroySyscall() {
 	// but in a syscall context, it is NOT ours. Act as if we do not have a P,
 	// and don't record a status.
 	tl.rawEventWriter().event(tracev2.EvGoDestroySyscall)
+}
+
+// Growslice emits a Growslice event.
+func (tl traceLocker) Growslice(oldPtr, newPtr uintptr, oldCap, newCap int) {
+	tl.eventWriter(tracev2.GoRunning, tracev2.ProcRunning).event(
+		tracev2.EvGrowslice,
+		traceArg(uint64(oldPtr)), traceArg(uint64(newPtr)),
+		traceArg(uint64(oldCap)), traceArg(uint64(newCap)),
+		tl.stack(3))
 }
 
 // To access runtime functions from runtime/trace.
