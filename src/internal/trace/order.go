@@ -160,6 +160,9 @@ var orderingDispatch = [256]orderingHandleFunc{
 	go122.EvGoroutineStack:      (*ordering).advanceAllocFree,
 	go122.EvGoroutineStackAlloc: (*ordering).advanceAllocFree,
 	go122.EvGoroutineStackFree:  (*ordering).advanceAllocFree,
+
+	// Experimental slice growth event.
+	go122.EvGrowslice: (*ordering).advanceGrowslice,
 }
 
 func (o *ordering) advanceProcStatus(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {
@@ -1078,6 +1081,15 @@ func (o *ordering) advanceGoRangeEnd(ev *baseEvent, evt *evTable, m ThreadID, ge
 func (o *ordering) advanceAllocFree(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {
 	// Handle simple instantaneous events that may or may not have a P.
 	if err := validateCtx(curCtx, event.SchedReqs{Thread: event.MustHave, Proc: event.MayHave, Goroutine: event.MayHave}); err != nil {
+		return curCtx, false, err
+	}
+	o.queue.push(Event{table: evt, ctx: curCtx, base: *ev})
+	return curCtx, true, nil
+}
+
+func (o *ordering) advanceGrowslice(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {
+	// Handle a simple instantaneous event that requires a G and a P.
+	if err := validateCtx(curCtx, event.UserGoReqs); err != nil {
 		return curCtx, false, err
 	}
 	o.queue.push(Event{table: evt, ctx: curCtx, base: *ev})

@@ -657,4 +657,10 @@ func testTraceProg(t *testing.T, progName string, extra func(t *testing.T, trace
 		}
 		runTest(t, false, "traceallocfree=1")
 	})
+	t.Run("Growslice", func(t *testing.T) {
+		if testing.Short() {
+			t.Skip("skipping trace growslice tests in short mode")
+		}
+		runTest(t, false, "tracegrowslice=1")
+	})
 }

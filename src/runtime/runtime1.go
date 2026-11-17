@@ -360,6 +360,10 @@ var debug struct {
 	// but allowing it is convenient for testing and for programs
 	// that do an os.Setenv in main.init or main.main.
 	asynctimerchan atomic.Int32
+
+	// tracegrowslice controls whether execution traces contain
+	// detailed trace data about slice growth events.
+	tracegrowslice atomic.Int32
 }
 
 var dbgvars = []*dbgVar{
@@ -392,6 +396,7 @@ var dbgvars = []*dbgVar{
 	{name: "traceallocfree", atomic: &debug.traceallocfree},
 	{name: "tracecheckstackownership", value: &debug.traceCheckStackOwnership},
 	{name: "tracebackancestors", value: &debug.tracebackancestors},
+	{name: "tracegrowslice", atomic: &debug.tracegrowslice},
 	{name: "tracefpunwindoff", value: &debug.tracefpunwindoff},
 }
 
