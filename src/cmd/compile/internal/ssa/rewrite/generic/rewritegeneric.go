@@ -34089,6 +34089,38 @@ func rewriteValue_OpSelectN(v *ssa.Value) bool {
 		v.CopyOf(newLen)
 		return true
 	}
+	// match: (SelectN [1] (StaticCall {sym} _ newLen:(Const64) _ _ _ _ _ _))
+	// cond: v.Type.IsInteger() && ssa.IsSameCall(sym, "runtime.growsliceSpecial")
+	// result: newLen
+	for {
+		if ssa.AuxIntToInt64(v.AuxInt) != 1 || v_0.Op != ssaop.OpStaticCall || len(v_0.Args) != 8 {
+			break
+		}
+		sym := ssa.AuxToCall(v_0.Aux)
+		_ = v_0.Args[1]
+		newLen := v_0.Args[1]
+		if newLen.Op != ssaop.OpConst64 || !(v.Type.IsInteger() && ssa.IsSameCall(sym, "runtime.growsliceSpecial")) {
+			break
+		}
+		v.CopyOf(newLen)
+		return true
+	}
+	// match: (SelectN [1] (StaticCall {sym} _ newLen:(Const32) _ _ _ _ _ _))
+	// cond: v.Type.IsInteger() && ssa.IsSameCall(sym, "runtime.growsliceSpecial")
+	// result: newLen
+	for {
+		if ssa.AuxIntToInt64(v.AuxInt) != 1 || v_0.Op != ssaop.OpStaticCall || len(v_0.Args) != 8 {
+			break
+		}
+		sym := ssa.AuxToCall(v_0.Aux)
+		_ = v_0.Args[1]
+		newLen := v_0.Args[1]
+		if newLen.Op != ssaop.OpConst32 || !(v.Type.IsInteger() && ssa.IsSameCall(sym, "runtime.growsliceSpecial")) {
+			break
+		}
+		v.CopyOf(newLen)
+		return true
+	}
 	// match: (SelectN [0] (StaticLECall {f} x y (SelectN [1] c:(StaticLECall {g} x y mem))))
 	// cond: ssa.IsSameCall(f, "runtime.cmpstring") && ssa.IsSameCall(g, "runtime.cmpstring")
 	// result: @c.Block (SelectN [0] <typ.Int> c)
@@ -34608,6 +34640,46 @@ func rewriteValue_OpSliceLen(v *ssa.Value) bool {
 		_ = v_0_0.Args[1]
 		newLen := v_0_0.Args[1]
 		if newLen.Op != ssaop.OpConst32 || !(ssa.IsSameCall(sym, "runtime.growslice") || ssa.IsSameCall(sym, "runtime.growsliceNoAlias")) {
+			break
+		}
+		v.CopyOf(newLen)
+		return true
+	}
+	// match: (SliceLen (SelectN [0] (StaticLECall {sym} _ newLen:(Const64) _ _ _ _ _ _)))
+	// cond: ssa.IsSameCall(sym, "runtime.growsliceSpecial")
+	// result: newLen
+	for {
+		if v_0.Op != ssaop.OpSelectN || ssa.AuxIntToInt64(v_0.AuxInt) != 0 {
+			break
+		}
+		v_0_0 := v_0.Args[0]
+		if v_0_0.Op != ssaop.OpStaticLECall || len(v_0_0.Args) != 8 {
+			break
+		}
+		sym := ssa.AuxToCall(v_0_0.Aux)
+		_ = v_0_0.Args[1]
+		newLen := v_0_0.Args[1]
+		if newLen.Op != ssaop.OpConst64 || !(ssa.IsSameCall(sym, "runtime.growsliceSpecial")) {
+			break
+		}
+		v.CopyOf(newLen)
+		return true
+	}
+	// match: (SliceLen (SelectN [0] (StaticLECall {sym} _ newLen:(Const32) _ _ _ _ _ _)))
+	// cond: ssa.IsSameCall(sym, "runtime.growsliceSpecial")
+	// result: newLen
+	for {
+		if v_0.Op != ssaop.OpSelectN || ssa.AuxIntToInt64(v_0.AuxInt) != 0 {
+			break
+		}
+		v_0_0 := v_0.Args[0]
+		if v_0_0.Op != ssaop.OpStaticLECall || len(v_0_0.Args) != 8 {
+			break
+		}
+		sym := ssa.AuxToCall(v_0_0.Aux)
+		_ = v_0_0.Args[1]
+		newLen := v_0_0.Args[1]
+		if newLen.Op != ssaop.OpConst32 || !(ssa.IsSameCall(sym, "runtime.growsliceSpecial")) {
 			break
 		}
 		v.CopyOf(newLen)

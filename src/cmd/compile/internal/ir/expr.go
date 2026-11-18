@@ -181,6 +181,12 @@ func (n *BinaryExpr) SetOp(op Op) {
 	}
 }
 
+// AppendStat records the growslice statistics for an append call site.
+type AppendStat struct {
+	StartCap     int // capacity at which the profile saw the slice grow
+	PredictedCap int // capacity to allocate up front instead
+}
+
 // A CallExpr is a function call Fun(Args).
 type CallExpr struct {
 	miniExpr
@@ -190,10 +196,11 @@ type CallExpr struct {
 	RType         Node    `mknode:"-"` // see reflectdata/helpers.go
 	KeepAlive     []*Name // vars to be kept alive until call returns
 	IsDDD         bool
-	GoDefer       bool // whether this call is part of a go or defer statement
-	NoInline      bool // whether this call must not be inlined
-	UseBuf        bool // use stack buffer for backing store (OAPPEND only)
-	AppendNoAlias bool // backing store proven to be unaliased (OAPPEND only)
+	GoDefer       bool        // whether this call is part of a go or defer statement
+	NoInline      bool        // whether this call must not be inlined
+	UseBuf        bool        // use stack buffer for backing store (OAPPEND only)
+	AppendNoAlias bool        // backing store proven to be unaliased (OAPPEND only)
+	AppendInfo    *AppendStat // growslice statistics (OAPPEND only)
 	// whether it's a runtime.KeepAlive call the compiler generates to
 	// keep a variable alive. See #73137.
 	IsCompilerVarLive bool
