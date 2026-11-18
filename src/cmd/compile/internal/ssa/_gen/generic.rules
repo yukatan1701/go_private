@@ -2626,6 +2626,16 @@
 (SliceLen (SelectN [0] (StaticLECall {sym} _ newLen:(Const(64|32)) _ _ _ _))) && isSameCall(sym, "runtime.growslice") => newLen
 (SelectN [1] (StaticCall {sym} _ newLen:(Const(64|32)) _ _ _ _)) && v.Type.IsInteger() && isSameCall(sym, "runtime.growslice") => newLen
 
+// growsliceSpecial has two additional arguments, startCap and predCap, so it
+// needs separate rules.
+(SliceLen (SelectN [0] (StaticLECall {sym} _ newLen:(Const(64|32)) _ _ _ _ _ _)))
+	&& isSameCall(sym, "runtime.growsliceSpecial")
+	=> newLen
+(SelectN [1] (StaticCall {sym} _ newLen:(Const(64|32)) _ _ _ _ _ _)) && v.Type.IsInteger()
+	&& isSameCall(sym, "runtime.growsliceSpecial")
+	=> newLen
+
+
 // Collapse moving A -> B -> C into just A -> C.
 // Later passes (deadstore, elim unread auto) will remove the A -> B move, if possible.
 // This happens most commonly when B is an autotmp inserted earlier

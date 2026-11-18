@@ -235,6 +235,15 @@ func Main(archInit func(*ssagen.ArchInfo)) {
 		}
 	}
 
+	var sliceProfile *pgoir.SliceProfile
+	if base.Flag.SliceProfile != "" {
+		var err error
+		sliceProfile, err = pgoir.NewSliceProfile(base.Flag.SliceProfile)
+		if err != nil {
+			log.Fatalf("%s: %v", base.Flag.SliceProfile, err)
+		}
+	}
+
 	// Interleaved devirtualization and inlining.
 	base.Timer.Start("fe", "devirtualize-and-inline")
 	interleaved.DevirtualizeAndInlinePackage(typecheck.Target, profile)
@@ -256,6 +265,8 @@ func Main(archInit func(*ssagen.ArchInfo)) {
 	symABIs.GenABIWrappers()
 
 	deadlocals.Funcs(typecheck.Target.Funcs)
+
+	pgoir.LoadAppendStatistics(typecheck.Target.Funcs, sliceProfile)
 
 	// Escape analysis.
 	// Required for moving heap allocations onto stack,

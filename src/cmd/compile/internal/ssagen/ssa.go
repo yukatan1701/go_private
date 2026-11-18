@@ -121,6 +121,7 @@ func InitConfig() {
 	ir.Syms.GCWriteBarrier[7] = typecheck.LookupRuntimeFunc("gcWriteBarrier8")
 	ir.Syms.Goschedguarded = typecheck.LookupRuntimeFunc("goschedguarded")
 	ir.Syms.Growslice = typecheck.LookupRuntimeFunc("growslice")
+	ir.Syms.GrowsliceSpecial = typecheck.LookupRuntimeFunc("growsliceSpecial")
 	ir.Syms.InterfaceSwitch = typecheck.LookupRuntimeFunc("interfaceSwitch")
 	ir.Syms.Memmove = typecheck.LookupRuntimeFunc("memmove")
 	ir.Syms.Msanread = typecheck.LookupRuntimeFunc("msanread")
@@ -3616,7 +3617,18 @@ func (s *state) append(n *ir.CallExpr, inplace bool) *ssa.Value {
 	// Call growslice
 	s.startBlock(grow)
 	taddr := s.expr(n.Fun)
-	r := s.rtcall(ir.Syms.Growslice, true, []*types.Type{n.Type()}, p, l, c, nargs, taddr)
+	var r []*ssa.Value
+	if n.AppendInfo != nil {
+		startCap := s.constInt(types.Types[types.TINT], int64(n.AppendInfo.StartCap))
+		predCap := s.constInt(types.Types[types.TINT], int64(n.AppendInfo.PredictedCap))
+		r = s.rtcall(ir.Syms.GrowsliceSpecial, true, []*types.Type{n.Type()}, p, l, c, nargs, taddr, startCap, predCap)
+		if base.Debug.PGOSliceDebug > 0 {
+			fmt.Printf("%v: %v: generating growsliceSpecial (stage=ssa): start cap %d, predicted cap %d\n",
+				ir.Line(n), ir.FuncName(s.curfn), n.AppendInfo.StartCap, n.AppendInfo.PredictedCap)
+		}
+	} else {
+		r = s.rtcall(ir.Syms.Growslice, true, []*types.Type{n.Type()}, p, l, c, nargs, taddr)
+	}
 
 	// Decompose output slice
 	p = s.newValue1(ssa.OpSlicePtr, pt, r[0])

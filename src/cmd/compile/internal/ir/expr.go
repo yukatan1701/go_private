@@ -181,17 +181,24 @@ func (n *BinaryExpr) SetOp(op Op) {
 	}
 }
 
+// AppendStat records the growslice statistics for an append call site.
+type AppendStat struct {
+	StartCap     int // capacity at which the profile saw the slice grow
+	PredictedCap int // capacity to allocate up front instead
+}
+
 // A CallExpr is a function call Fun(Args).
 type CallExpr struct {
 	miniExpr
-	Fun       Node
-	Args      Nodes
-	DeferAt   Node
-	RType     Node    `mknode:"-"` // see reflectdata/helpers.go
-	KeepAlive []*Name // vars to be kept alive until call returns
-	IsDDD     bool
-	GoDefer   bool // whether this call is part of a go or defer statement
-	NoInline  bool // whether this call must not be inlined
+	Fun        Node
+	Args       Nodes
+	DeferAt    Node
+	RType      Node    `mknode:"-"` // see reflectdata/helpers.go
+	KeepAlive  []*Name // vars to be kept alive until call returns
+	IsDDD      bool
+	GoDefer    bool        // whether this call is part of a go or defer statement
+	NoInline   bool        // whether this call must not be inlined
+	AppendInfo *AppendStat // growslice statistics (OAPPEND only)
 }
 
 func NewCallExpr(pos src.XPos, op Op, fun Node, args []Node) *CallExpr {

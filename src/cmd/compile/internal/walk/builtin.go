@@ -105,7 +105,7 @@ func walkAppend(n *ir.CallExpr, init *ir.Nodes, dst ir.Node) ir.Node {
 
 	// else { s = growslice(s.ptr, n, s.cap, a, T) }
 	nif.Else = []ir.Node{
-		ir.NewAssignStmt(base.Pos, s, walkGrowslice(s, nif.PtrInit(),
+		ir.NewAssignStmt(base.Pos, s, walkGrowslice(n, s, nif.PtrInit(),
 			ir.NewUnaryExpr(base.Pos, ir.OSPTR, s),
 			newLen,
 			ir.NewUnaryExpr(base.Pos, ir.OCAP, s),
@@ -128,11 +128,27 @@ func walkAppend(n *ir.CallExpr, init *ir.Nodes, dst ir.Node) ir.Node {
 	return s
 }
 
-// growslice(ptr *T, newLen, oldCap, num int, <type>) (ret []T)
-func walkGrowslice(slice *ir.Name, init *ir.Nodes, oldPtr, newLen, oldCap, num ir.Node) *ir.CallExpr {
+// walkGrowslice emits a call to
+//
+//	growslice(ptr *T, newLen, oldCap, num int, <type>) (ret []T)
+//
+// or, when call has slice statistics from a profile, to
+//
+//	growsliceSpecial(ptr *T, newLen, oldCap, num int, <type>, startCap, predCap int) (ret []T)
+func walkGrowslice(call *ir.CallExpr, slice *ir.Name, init *ir.Nodes, oldPtr, newLen, oldCap, num ir.Node) *ir.CallExpr {
 	elemtype := slice.Type().Elem()
-	fn := typecheck.LookupRuntime("growslice", elemtype, elemtype)
 	elemtypeptr := reflectdata.TypePtrAt(base.Pos, elemtype)
+	if call.AppendInfo != nil {
+		if base.Debug.PGOSliceDebug > 0 {
+			fmt.Printf("%v: %v: generating growsliceSpecial (stage=walk): start cap %d, predicted cap %d\n",
+				ir.Line(call), ir.FuncName(ir.CurFunc), call.AppendInfo.StartCap, call.AppendInfo.PredictedCap)
+		}
+		fn := typecheck.LookupRuntime("growsliceSpecial", elemtype, elemtype)
+		startCap := ir.NewInt(call.Pos(), int64(call.AppendInfo.StartCap))
+		predCap := ir.NewInt(call.Pos(), int64(call.AppendInfo.PredictedCap))
+		return mkcall1(fn, slice.Type(), init, oldPtr, newLen, oldCap, num, elemtypeptr, startCap, predCap)
+	}
+	fn := typecheck.LookupRuntime("growslice", elemtype, elemtype)
 	return mkcall1(fn, slice.Type(), init, oldPtr, newLen, oldCap, num, elemtypeptr)
 }
 
