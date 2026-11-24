@@ -76,7 +76,7 @@ import (
 	"os"
 )
 
-func ProcessExtraTrace(trc io.Reader, traceListFile string) error {
+func ProcessExtraTrace(trc io.Reader, traceListFile string, tableFile string) error {
 	readers := make([]*raw.Reader, 0)
 	if traceListFile != "" {
 		tracelistf, err := os.Open(traceListFile)
@@ -109,10 +109,21 @@ func ProcessExtraTrace(trc io.Reader, traceListFile string) error {
 		readers = append(readers, rr)
 	}
 
+	var tablef *os.File
+	if tableFile != "" {
+		var err error
+		tablef, err = os.Create(tableFile)
+		if err != nil {
+			return fmt.Errorf("failed to open table file: %w", err)
+		}
+		defer tablef.Close()
+	}
+
 	gs := globalStat{
 		hashToString: make(map[stringHash]string),
 		globalStacks: make(map[stackHash]*globalStack),
 		globalFrames: make(map[frameHash]*globalFrame),
+		table:        tablef,
 	}
 	growsliceEvents := 0
 	for _, rr := range readers {

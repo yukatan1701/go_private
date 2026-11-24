@@ -66,6 +66,7 @@ var (
 	debugFlag     = flag.String("d", "", "print debug info and exit (modes: wire, parsed, footprint)")
 	profExtra     = flag.String("profextra", "", "generate an additional profile from the trace (modes: slice)")
 	traceListFile = flag.String("tracelistfile", "", "file listing trace files")
+	tableFile     = flag.String("tablefile", "", "table of statistics")
 
 	// The binary file name, left here for serveSVGProfile.
 	programBinary string
@@ -139,7 +140,7 @@ func main() {
 	if *profExtra != "" {
 		switch *profExtra {
 		case "slice":
-			logAndDie(extra.ProcessExtraTrace(tracef, *traceListFile))
+			logAndDie(extra.ProcessExtraTrace(tracef, *traceListFile, *tableFile))
 		default:
 			logAndDie(fmt.Errorf("invalid -profextra mode %q; want \"slice\"", *profExtra))
 		}

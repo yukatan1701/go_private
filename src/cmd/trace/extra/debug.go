@@ -5,6 +5,7 @@
 package extra
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"slices"
@@ -200,4 +201,57 @@ func (gs *globalStat) printTrimmedStack(st *trimmedStack) {
 	}
 
 	printDebug(separator)
+}
+
+type tableRow struct {
+	chainNum int
+	startCap int
+	endCap   int
+	callSite string
+}
+
+func (gs *globalStat) addStacksToTable(stacks []*trimmedStack) {
+	// total_chains,start_cap,end_cap,callsite
+	rows := make([]tableRow, 0)
+	for _, st := range stacks {
+		strs := make([]string, 0, len(st.frames))
+		for _, fr := range st.frames {
+			strs = append(strs, fr.str)
+		}
+		str := strings.Join(strs, "|")
+		for _, chs := range st.stat {
+			for _, ch := range chs {
+				allocs := st.chains[ch]
+				row := tableRow{
+					chainNum: allocs.numChains,
+					startCap: ch.startCap,
+					endCap:   ch.endCap,
+					callSite: str,
+				}
+				rows = append(rows, row)
+			}
+		}
+	}
+	slices.SortFunc(rows, func(x, y tableRow) int {
+		if x.chainNum == y.chainNum {
+			if x.startCap == y.startCap {
+				if x.endCap == y.endCap {
+					if x.callSite > y.callSite {
+						return 1
+					} else if x.callSite < y.callSite {
+						return -1
+					}
+					return 0
+				}
+				return x.endCap - y.endCap
+			}
+			return x.startCap - y.startCap
+		}
+		return y.chainNum - x.chainNum
+	})
+	var b bytes.Buffer
+	for _, row := range rows {
+		fmt.Fprintf(&b, "%d,%d,%d,%s\n", row.chainNum, row.startCap, row.endCap, row.callSite)
+	}
+	gs.table.Write(b.Bytes())
 }

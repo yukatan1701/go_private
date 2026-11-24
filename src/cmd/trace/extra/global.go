@@ -6,6 +6,7 @@ package extra
 
 import (
 	"fmt"
+	"io"
 	"math"
 	"slices"
 	"strings"
@@ -137,6 +138,7 @@ type globalStat struct {
 	globalStacks map[stackHash]*globalStack
 	globalFrames map[frameHash]*globalFrame
 	depthStats   []depthStat
+	table        io.Writer
 }
 
 func (g *globalStat) addToGlobalFrame(gen *generation, f *frame) (*globalFrame, error) {
@@ -502,6 +504,9 @@ func (g *globalStat) findBestSolution(depth uint) (bool, error) {
 		return false, nil
 	}
 	g.depthStats = append(g.depthStats, stat)
+	if g.table != nil && depth == maxStackDepth {
+		g.addStacksToTable(trimmedStacks)
+	}
 	return true, nil
 }
 
