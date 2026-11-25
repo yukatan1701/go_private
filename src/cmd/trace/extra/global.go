@@ -52,6 +52,9 @@ type globalStack struct {
 	chains  map[globalChain]*allocInfo
 	num     uint
 	newCaps map[int]int // number of times each new capacity appeared across all chains
+	// typehash -> info
+	maps  map[typeHash]map[globalChain]*allocInfo
+	hints map[uint64]uint64
 }
 
 type globalFrame struct {
@@ -139,6 +142,7 @@ type globalStat struct {
 	globalFrames map[frameHash]*globalFrame
 	depthStats   []depthStat
 	table        io.Writer
+	types        map[uint64]typeInfo
 }
 
 func (g *globalStat) addToGlobalFrame(gen *generation, f *frame) (*globalFrame, error) {
@@ -188,6 +192,56 @@ func (ch *chain) elemsPerChain() (elems int) {
 	return
 }
 
+func isValidCapacity(n int) bool {
+	return n == 0 || n > 0 && n&(n-1) == 0 || n%1024 == 0
+}
+
+func (m *mapInfo) allocsAndElemsPerChain(gs *globalStack) (allocs, elems int) {
+	start := int(m.startCap)
+	end := int(m.endCap)
+	if start < 0 {
+		panic(fmt.Sprintf("start < 0! start=%d\n", start))
+	}
+	if end < 0 {
+		panic(fmt.Sprintf("end < 0! start=%d\n", start))
+	}
+	if start > end {
+		panic(fmt.Sprintf("start > end! start=%d, end=%d\n", start, end))
+	}
+	if start == end {
+		allocs = 0
+		elems = 0
+		return
+	}
+	if !isValidCapacity(start) {
+		panic(fmt.Sprintf("start is not a valid capacity! start=%d\n", start))
+	}
+	if !isValidCapacity(end) {
+		panic(fmt.Sprintf("end is not a valid capacity! end=%d\n", end))
+	}
+	if start <= 8 {
+		elems = 8
+	} else {
+		elems = start
+	}
+	start = elems
+	allocs++
+	for {
+		//fmt.Printf("elems=%d, end=%d, start=%d, end=%d\n", elems, end, start, end)
+		gs.newCaps[start]++
+		if start >= end {
+			return
+		}
+		allocs++
+		if start <= 1024 {
+			start = start * 2
+		} else {
+			start += 1024
+		}
+		elems += start
+	}
+}
+
 func (g *globalStat) addToGlobalStacks(gen *generation, st *stack) (*globalStack, error) {
 	if len(st.frames) == 0 {
 		// Some stacks do not have any frames for an unknown reason;
@@ -226,6 +280,33 @@ func (g *globalStat) addToGlobalStacks(gen *generation, st *stack) (*globalStack
 		}
 		return nil
 	}
+	mergeMaps := func(s *stack, gs *globalStack) error {
+		gmaps := gs.maps
+		for _, info := range s.maps {
+			typehash := typeHash(info.typehash)
+			if _, ok := gmaps[typehash]; !ok {
+				gmaps[typehash] = make(map[globalChain]*allocInfo)
+			}
+			chInfo := gmaps[typehash]
+			if debug > 0 && info.endCap == 0 {
+				printDebug("Map with id=%d is allocated but never grown\n", info.id)
+			}
+			gch := globalChain{startCap: int(info.startCap), endCap: int(info.endCap)}
+			allocinfo, ok := chInfo[gch]
+			allocsPerChain, elemsPerChain := info.allocsAndElemsPerChain(gs)
+			if !ok {
+				allocinfo = &allocInfo{allocsPerChain: allocsPerChain, elemsPerChain: elemsPerChain}
+			}
+			allocinfo.allocsPerChain = max(allocinfo.allocsPerChain, allocsPerChain)
+			allocinfo.elemsPerChain = max(allocinfo.elemsPerChain, elemsPerChain)
+			allocinfo.totalAllocs += allocsPerChain
+			allocinfo.totalElems += elemsPerChain
+			allocinfo.numChains++
+			chInfo[gch] = allocinfo
+			gs.chains[gch] = allocinfo
+		}
+		return nil
+	}
 	stackHash := stackHash(hash)
 	if gs, ok := g.globalStacks[stackHash]; ok {
 		// We already have a corresponding global stack, so just update it.
@@ -235,6 +316,9 @@ func (g *globalStat) addToGlobalStacks(gen *generation, st *stack) (*globalStack
 		}
 		if err := mergeChains(st.chains, gs.chains); err != nil {
 			return nil, err
+		}
+		if _, ok := gen.mapAllocStacks[st]; ok {
+			mergeMaps(st, gs)
 		}
 		return gs, nil
 	}
@@ -249,6 +333,10 @@ func (g *globalStat) addToGlobalStacks(gen *generation, st *stack) (*globalStack
 		num:     st.num,
 		newCaps: st.newCaps,
 		chains:  gchains,
+		maps:    make(map[typeHash]map[globalChain]*allocInfo),
+	}
+	if _, ok := gen.mapAllocStacks[st]; ok {
+		mergeMaps(st, gs)
 	}
 	g.globalStacks[stackHash] = gs
 	return gs, nil
@@ -514,6 +602,9 @@ func (s *trimmedStack) calculateProfit(chains []globalChain, bestIdx int) (delta
 	newTotalAllocs := 0
 	oldTotalAllocs := 0
 	bestChain := chains[bestIdx]
+	if bestChain.endCap == 0 {
+		return
+	}
 	bestAllocs := s.chains[bestChain]
 	expectedElems := 0
 	actualElems := 0
@@ -701,13 +792,18 @@ func (s *trimmedStack) findBest() error {
 		for _, ch := range chains {
 			numChainsForStart += s.chains[ch].numChains
 		}
+		avg := float64(0)
 		geomean := float64(1)
 		for _, ch := range chains {
 			numchains := float64(s.chains[ch].numChains)
 			geomean *= math.Pow(float64(ch.endCap), numchains/float64(numChainsForStart))
+			avg += float64(ch.endCap) * numchains / float64(numChainsForStart)
 		}
 		if debugFindBest {
-			printDebug("GEOMEAN=%.3f\n", geomean)
+			printDebug("GEOMEAN=%.3f, AVG=%.3f\n", geomean, avg)
+		}
+		if geomean == 0 {
+			geomean = avg
 		}
 		bestIdx := 0
 		for i := 0; i < len(chains)-1; i++ {

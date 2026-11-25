@@ -39,6 +39,7 @@ type GrowsliceNode struct {
 // SliceProfile contains the call trees for each depth.
 // The trees in DepthTrees[i] have height i+1.
 type SliceProfile struct {
+	Kind       ExtraProfileKind
 	DepthTrees []map[GrowsliceCallsite]*GrowsliceNode
 }
 
@@ -158,10 +159,27 @@ func findAppendStat(prof *SliceProfile, cs GrowsliceCallsite, inlChain []Growsli
 	return ir.AppendStat{}, 0, false
 }
 
+type ExtraProfileKind uint8
+
+const (
+	ExtraProfileSlice ExtraProfileKind = iota
+	ExtraProfileMap
+)
+
 // NewSliceProfile loads a slice profile from profileFile. See the profile
 // structure in cmd/trace/extra/profile.go.
-func NewSliceProfile(profileFile string) (*SliceProfile, error) {
+func NewSliceProfile(profileFile string, kind ExtraProfileKind) (*SliceProfile, error) {
 	const wantSliceHdr = "EXTRA SLICE PROFILE V1\n"
+	const wantMapHdr = "EXTRA MAP PROFILE V1\n"
+	var wantHdr string
+	switch kind {
+	case ExtraProfileSlice:
+		wantHdr = wantSliceHdr
+	case ExtraProfileMap:
+		wantHdr = wantMapHdr
+	default:
+		return nil, fmt.Errorf("unknown profile kind: %v", kind)
+	}
 	f, err := os.Open(profileFile)
 	if err != nil {
 		return nil, fmt.Errorf("error opening slice profile: %w", err)
@@ -190,8 +208,8 @@ func NewSliceProfile(profileFile string) (*SliceProfile, error) {
 		}
 		return nil, fmt.Errorf("slice profile is missing its header")
 	}
-	if gotHdr := scanner.Text() + "\n"; gotHdr != wantSliceHdr {
-		return nil, fmt.Errorf("malformed slice profile header: got %q, want %q", gotHdr, wantSliceHdr)
+	if gotHdr := scanner.Text() + "\n"; gotHdr != wantHdr {
+		return nil, fmt.Errorf("malformed slice profile header: got %q, want %q", gotHdr, wantHdr)
 	}
 
 	if !scanner.Scan() {
@@ -358,5 +376,6 @@ func NewSliceProfile(profileFile string) (*SliceProfile, error) {
 			}
 		}
 	}
+	sp.Kind = kind
 	return &sp, nil
 }

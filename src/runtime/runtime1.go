@@ -364,6 +364,8 @@ var debug struct {
 	// tracegrowslice controls whether execution traces contain
 	// detailed trace data about slice growth events.
 	tracegrowslice atomic.Int32
+
+	tracemap atomic.Int32
 }
 
 var dbgvars = []*dbgVar{
@@ -397,6 +399,7 @@ var dbgvars = []*dbgVar{
 	{name: "tracecheckstackownership", value: &debug.traceCheckStackOwnership},
 	{name: "tracebackancestors", value: &debug.tracebackancestors},
 	{name: "tracegrowslice", atomic: &debug.tracegrowslice},
+	{name: "tracemap", atomic: &debug.tracemap},
 	{name: "tracefpunwindoff", value: &debug.tracefpunwindoff},
 }
 

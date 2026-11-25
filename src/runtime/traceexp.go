@@ -64,4 +64,8 @@ const (
 	traceEvGoroutineStackFree  // stack free [timestamp, id]
 
 	traceEvGrowslice
+
+	traceEvGrowMap
+	traceEvMapAssign
+	traceEvNewMap
 )

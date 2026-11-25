@@ -163,6 +163,10 @@ var orderingDispatch = [256]orderingHandleFunc{
 
 	// Experimental slice growth event.
 	go122.EvGrowslice: (*ordering).advanceGrowslice,
+
+	go122.EvGrowMap:   (*ordering).advanceGrowMap,
+	go122.EvMapAssign: (*ordering).advanceMapAssign,
+	go122.EvNewMap:    (*ordering).advanceNewMap,
 }
 
 func (o *ordering) advanceProcStatus(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {
@@ -1088,6 +1092,33 @@ func (o *ordering) advanceAllocFree(ev *baseEvent, evt *evTable, m ThreadID, gen
 }
 
 func (o *ordering) advanceGrowslice(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {
+	// Handle a simple instantaneous event that requires a G and a P.
+	if err := validateCtx(curCtx, event.UserGoReqs); err != nil {
+		return curCtx, false, err
+	}
+	o.queue.push(Event{table: evt, ctx: curCtx, base: *ev})
+	return curCtx, true, nil
+}
+
+func (o *ordering) advanceGrowMap(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {
+	// Handle a simple instantaneous event that requires a G and a P.
+	if err := validateCtx(curCtx, event.UserGoReqs); err != nil {
+		return curCtx, false, err
+	}
+	o.queue.push(Event{table: evt, ctx: curCtx, base: *ev})
+	return curCtx, true, nil
+}
+
+func (o *ordering) advanceNewMap(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {
+	// Handle a simple instantaneous event that requires a G and a P.
+	if err := validateCtx(curCtx, event.UserGoReqs); err != nil {
+		return curCtx, false, err
+	}
+	o.queue.push(Event{table: evt, ctx: curCtx, base: *ev})
+	return curCtx, true, nil
+}
+
+func (o *ordering) advanceMapAssign(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {
 	// Handle a simple instantaneous event that requires a G and a P.
 	if err := validateCtx(curCtx, event.UserGoReqs); err != nil {
 		return curCtx, false, err

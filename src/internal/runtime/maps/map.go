@@ -278,6 +278,10 @@ func NewMap(mt *abi.SwissMapType, hint uintptr, m *Map, maxAlloc uintptr) *Map {
 		// pointer to a stack-allocated group, in which case we already
 		// have a group. The control word is already initialized.
 
+		if traceMapEnabled {
+			traceNewMap(m.id, mt.Hash, hint, mapCapacity(m))
+		}
+
 		return m
 	}
 
@@ -287,22 +291,34 @@ func NewMap(mt *abi.SwissMapType, hint uintptr, m *Map, maxAlloc uintptr) *Map {
 	// average case.
 	targetCapacity := (hint * abi.SwissMapGroupSlots) / maxAvgGroupLoad
 	if targetCapacity < hint { // overflow
+		if traceMapEnabled {
+			traceNewMap(m.id, mt.Hash, hint, mapCapacity(m))
+		}
 		return m // return an empty map.
 	}
 
 	dirSize := (uint64(targetCapacity) + maxTableCapacity - 1) / maxTableCapacity
 	dirSize, overflow := alignUpPow2(dirSize)
 	if overflow || dirSize > uint64(math.MaxUintptr) {
+		if traceMapEnabled {
+			traceNewMap(m.id, mt.Hash, hint, mapCapacity(m))
+		}
 		return m // return an empty map.
 	}
 
 	// Reject hints that are obviously too large.
 	groups, overflow := math.MulUintptr(uintptr(dirSize), maxTableCapacity)
 	if overflow {
+		if traceMapEnabled {
+			traceNewMap(m.id, mt.Hash, hint, mapCapacity(m))
+		}
 		return m // return an empty map.
 	} else {
 		mem, overflow := math.MulUintptr(groups, mt.GroupSize)
 		if overflow || mem > maxAlloc {
+			if traceMapEnabled {
+				traceNewMap(m.id, mt.Hash, hint, mapCapacity(m))
+			}
 			return m // return an empty map.
 		}
 	}
@@ -320,6 +336,10 @@ func NewMap(mt *abi.SwissMapType, hint uintptr, m *Map, maxAlloc uintptr) *Map {
 	m.dirPtr = unsafe.Pointer(&directory[0])
 	m.dirLen = len(directory)
 
+	if traceMapEnabled {
+		traceNewMap(m.id, mt.Hash, hint, mapCapacity(m))
+	}
+
 	return m
 }
 
@@ -328,6 +348,9 @@ func NewEmptyMap() *Map {
 	m.seed = uintptr(rand())
 	m.id = rand()
 	// See comment in NewMap. No need to eager allocate a group.
+	if traceMapEnabled {
+		traceNewMap(m.id, 0, 0, 0)
+	}
 	return m
 }
 
@@ -600,6 +623,9 @@ func (m *Map) growToSmall(typ *abi.SwissMapType) {
 		data: m.dirPtr,
 	}
 	g.ctrls().setEmpty()
+	if traceMapEnabled {
+		traceGrowMap(m.id, typ.Hash, m.used, abi.SwissMapGroupSlots)
+	}
 }
 
 func (m *Map) growToTable(typ *abi.SwissMapType) {
@@ -639,6 +665,9 @@ func (m *Map) growToTable(typ *abi.SwissMapType) {
 
 	m.globalDepth = 0
 	m.globalShift = depthToShift(m.globalDepth)
+	if traceMapEnabled {
+		traceGrowMap(m.id, typ.Hash, m.used, mapCapacity(m))
+	}
 }
 
 func (m *Map) Delete(typ *abi.SwissMapType, key unsafe.Pointer) {

@@ -1003,6 +1003,63 @@ func (it *Iter) Next() {
 	return
 }
 
+//go:linkname traceGrowMap runtime.traceGrowMap
+func traceGrowMap(id uint64, hash uint32, used uint64, capacity uint64)
+
+//go:linkname traceNewMap runtime.traceNewMap
+func traceNewMap(id uint64, typehash uint32, hint uintptr, capacity uint64)
+
+type traceMapAssignKind uint8
+
+const (
+	traceMapAssignUnknown traceMapAssignKind = iota
+	traceMapAssign32
+	traceMapAssign32ptr
+	traceMapAssign64
+	traceMapAssign64ptr
+	traceMapAssignString
+	traceMapAssignGeneric
+)
+
+// traceMapEnabled is a fast-path hint, like runtime's enabledGrowslice.
+var traceMapEnabled bool
+
+// SetMapTracingEnabled updates the map tracing fast-path hint.
+func SetMapTracingEnabled(enabled bool) {
+	traceMapEnabled = enabled
+}
+
+// MapTracingEnabled reports whether map tracing is enabled.
+//
+//go:nosplit
+func MapTracingEnabled() bool {
+	return traceMapEnabled
+}
+
+//go:linkname mapCapacity runtime.mapCapacity
+func mapCapacity(m *Map) uint64 {
+	if m.dirLen == 0 {
+		if m.dirPtr == nil {
+			return 0
+		}
+		return 8
+	}
+
+	var capacity uint64
+
+	for i := 0; i < m.dirLen; {
+		t := m.directoryAt(uintptr(i))
+		capacity += uint64(t.capacity)
+
+		i += 1 << (m.globalDepth - t.localDepth)
+	}
+
+	return capacity
+}
+
+//go:linkname traceMapAssign runtime.traceMapAssign
+func traceMapAssign(id uint64, typehash uint32, keyhash uintptr, value uint64, length uint64, kind traceMapAssignKind)
+
 // Replaces the table with one larger table or two split tables to fit more
 // entries. Since the table is replaced, t is now stale and should not be
 // modified.
@@ -1025,10 +1082,15 @@ func (t *table) rehash(typ *abi.SwissMapType, m *Map) {
 	newCapacity := 2 * t.capacity
 	if newCapacity <= maxTableCapacity {
 		t.grow(typ, m, newCapacity)
+		if traceMapEnabled {
+			traceGrowMap(m.id, typ.Hash, m.used, mapCapacity(m))
+		}
 		return
 	}
-
 	t.split(typ, m)
+	if traceMapEnabled {
+		traceGrowMap(m.id, typ.Hash, m.used, mapCapacity(m))
+	}
 }
 
 // Bitmask for the last selection bit at this depth.

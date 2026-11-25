@@ -729,6 +729,9 @@ var go122Type2Kind = [...]EventKind{
 	go122.EvGoroutineStackAlloc: EventExperimental,
 	go122.EvGoroutineStackFree:  EventExperimental,
 	go122.EvGrowslice:           EventExperimental,
+	go122.EvGrowMap:             EventExperimental,
+	go122.EvMapAssign:           EventExperimental,
+	go122.EvNewMap:              EventExperimental,
 	evSync:                      EventSync,
 }
 

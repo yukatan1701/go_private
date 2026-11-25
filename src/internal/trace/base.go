@@ -19,7 +19,7 @@ import (
 
 // maxArgs is the maximum number of arguments for "plain" events,
 // i.e. anything that could reasonably be represented as a baseEvent.
-const maxArgs = 5
+const maxArgs = 8
 
 // timedEventArgs is an array that is able to hold the arguments for any
 // timed event.

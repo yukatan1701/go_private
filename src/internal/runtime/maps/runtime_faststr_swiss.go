@@ -276,6 +276,10 @@ func runtime_mapassign_faststr(typ *abi.SwissMapType, m *Map, key string) unsafe
 	k := key
 	hash := typ.Hasher(abi.NoEscape(unsafe.Pointer(&k)), m.seed)
 
+	if traceMapEnabled {
+		traceMapAssign(m.id, typ.Hash, hash, uint64(len(key)), m.used, traceMapAssignString)
+	}
+
 	// Set writing after calling Hasher, since Hasher may panic, in which
 	// case we have not actually done a write.
 	m.writing ^= 1 // toggle, see comment on writing

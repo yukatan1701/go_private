@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	debug          = 0
+	debug          = 2
 	debugFindBest  = debug > 1
 	maxPrintFrames = 5
 	separator      = "-------------------------------\n"
@@ -66,6 +66,25 @@ func (s *stack) printStackSequences() {
 	}
 }
 
+func (k traceMapAssignKind) String() string {
+	switch k {
+	case traceMapAssignUnknown:
+		return "unknown"
+	case traceMapAssign32:
+		return "32"
+	case traceMapAssign32ptr:
+		return "32ptr"
+	case traceMapAssign64:
+		return "64"
+	case traceMapAssign64ptr:
+		return "64ptr"
+	case traceMapAssignString:
+		return "string"
+	default:
+		return "other"
+	}
+}
+
 func (g *globalStat) printGenerationStat(gen *generation) {
 	stacksByNum := make([]*stack, 0, len(gen.stacks))
 	for _, st := range gen.stacks {
@@ -101,30 +120,63 @@ func (g *globalStat) printGenerationStat(gen *generation) {
 		if maxFrames < len(st.frames) {
 			printDebug("\t...\n")
 		}
-		startCapToNum := make(map[int]int)
-		for _, ch := range st.chains {
-			startCapToNum[ch.startCap]++
+
+		if len(st.chains) > 0 {
+			printDebug("Slice info:\n")
+			startCapToNum := make(map[int]int)
+			for _, ch := range st.chains {
+				startCapToNum[ch.startCap]++
+			}
+			startCaps := make([]int, 0, len(startCapToNum))
+			for c := range startCapToNum {
+				startCaps = append(startCaps, c)
+			}
+			slices.Sort(startCaps)
+			printDebug("StartCap -> Number:\n")
+			for _, c := range startCaps {
+				printDebug("\t%d->%d\n", c, startCapToNum[c])
+			}
+			newCaps := make([]int, 0, len(st.newCaps))
+			for nc := range st.newCaps {
+				newCaps = append(newCaps, nc)
+			}
+			slices.Sort(newCaps)
+			printDebug("NewCap -> Number:\n")
+			nums := make([]int, 0, len(newCaps))
+			for _, newcap := range newCaps {
+				number := st.newCaps[newcap]
+				nums = append(nums, number)
+				printDebug("\t%d -> %d\n", newcap, number)
+			}
 		}
-		startCaps := make([]int, 0, len(startCapToNum))
-		for c := range startCapToNum {
-			startCaps = append(startCaps, c)
-		}
-		slices.Sort(startCaps)
-		printDebug("StartCap -> Number:\n")
-		for _, c := range startCaps {
-			printDebug("\t%d->%d\n", c, startCapToNum[c])
-		}
-		newCaps := make([]int, 0, len(st.newCaps))
-		for nc := range st.newCaps {
-			newCaps = append(newCaps, nc)
-		}
-		slices.Sort(newCaps)
-		printDebug("NewCap -> Number:\n")
-		nums := make([]int, 0, len(newCaps))
-		for _, newcap := range newCaps {
-			number := st.newCaps[newcap]
-			nums = append(nums, number)
-			printDebug("\t%d -> %d\n", newcap, number)
+		if len(st.maps) > 0 {
+			printDebug("Map info:\n")
+			caps := make(map[uint64]uint64)
+			kinds := make(map[traceMapAssignKind]uint64)
+			//keys := make(map[])
+			for _, info := range st.maps {
+				caps[info.endCap]++
+				kinds[info.kind]++
+			}
+			capsSorted := make([]uint64, 0, len(caps))
+			for cap := range caps {
+				capsSorted = append(capsSorted, cap)
+			}
+			slices.Sort(capsSorted)
+			printDebug("Cap -> number:\n")
+			for _, c := range capsSorted {
+				num := caps[c]
+				printDebug("\t%d -> %d\n", c, num)
+			}
+			kindsSorted := make([]traceMapAssignKind, 0, len(kinds))
+			for kind := range kinds {
+				kindsSorted = append(kindsSorted, kind)
+			}
+			slices.Sort(kindsSorted)
+			printDebug("Kind -> number:\n")
+			for _, kind := range kindsSorted {
+				printDebug("\t%v -> %d\n", kind, kinds[kind])
+			}
 		}
 	}
 }
@@ -136,9 +188,9 @@ func (g *globalStat) printGlobalStat() {
 	}
 	slices.SortStableFunc(stacks, func(x, y *globalStack) int {
 		if x.num < y.num {
-			return -1
-		} else if x.num > y.num {
 			return 1
+		} else if x.num > y.num {
+			return -1
 		}
 		return 0
 	})
@@ -170,6 +222,26 @@ func (g *globalStat) printGlobalStat() {
 			printDebug("%d -> %d\n", newcap, number)
 			totalAllocated += newcap * number
 			totalAllocations += number
+		}
+		if len(gs.maps) > 0 {
+			printDebug("Maps:\n")
+			for typehash, chains := range gs.maps {
+				typ := "unknown"
+				if g.types != nil {
+					if tinfo, ok := g.types[uint64(typehash)]; ok {
+						typ = tinfo.Name
+					}
+				}
+				printDebug("Type %s (hash=%d):\n", typ, typehash)
+				for ch, allocs := range chains {
+					printDebug("\t%d -> %d [total=%d]: allocs/chain=%d, elems/chain=%d\n",
+						ch.startCap, ch.endCap, allocs.numChains, allocs.allocsPerChain, allocs.elemsPerChain)
+				}
+				/*printDebug("\tassigns: %d\n", info.assignNum)
+				printDebug("\tkeys: %d\n", len(info.keys))
+				printDebug("\tmax capacity: %d\n", info.capacities)
+				printDebug("\tlengths: %+v\n", info.lengths)*/
+			}
 		}
 	}
 	printDebug(separator)

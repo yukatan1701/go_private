@@ -85,6 +85,7 @@ const (
 	// AllocFree is the alloc-free events experiment.
 	AllocFree event.Experiment = 1 + iota
 	Growslice
+	MapAccess
 )
 
 // Experimental events.
@@ -110,6 +111,10 @@ const (
 
 	// Experimental slice growth event.
 	EvGrowslice
+
+	EvGrowMap
+	EvMapAssign
+	EvNewMap
 )
 
 // EventString returns the name of a Go 1.22 event.
@@ -465,6 +470,27 @@ var specs = [...]event.Spec{
 		IsTimedEvent: true,
 		StackIDs:     []int{5},
 		Experiment:   Growslice,
+	},
+	EvGrowMap: {
+		Name:         "GrowMap",
+		Args:         []string{"dt", "id", "typehash", "used", "cap", "stack"},
+		IsTimedEvent: true,
+		StackIDs:     []int{5},
+		Experiment:   MapAccess,
+	},
+	EvMapAssign: {
+		Name:         "MapAssign",
+		Args:         []string{"dt", "id", "typehash", "keyhash", "value", "length", "kind", "stack"},
+		IsTimedEvent: true,
+		StackIDs:     []int{7},
+		Experiment:   MapAccess,
+	},
+	EvNewMap: {
+		Name:         "NewMap",
+		Args:         []string{"dt", "id", "typehash", "hint", "capacity", "stack"},
+		IsTimedEvent: true,
+		StackIDs:     []int{5},
+		Experiment:   MapAccess,
 	},
 }
 
