@@ -279,6 +279,10 @@ func runtime_mapassign_faststr(typ *abi.MapType, m *Map, key string) unsafe.Poin
 		hash = memHashFallback(unsafe.Pointer(unsafe.StringData(key)), m.seed, uintptr(len(key)))
 	}
 
+	if traceMapEnabled {
+		traceMapAssign(m.id, typ.Hash, hash, uint64(len(key)), m.used, traceMapAssignString)
+	}
+
 	// Set writing after calling Hasher, since Hasher may panic, in which
 	// case we have not actually done a write.
 	m.writing ^= 1 // toggle, see comment on writing

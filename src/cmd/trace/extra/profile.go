@@ -51,14 +51,31 @@ type profileStack struct {
 	predictedCap int
 }
 
-const header = "EXTRA SLICE PROFILE V1\n"
+const sliceHeader = "EXTRA SLICE PROFILE V1\n"
+const mapHeader = "EXTRA MAP PROFILE V1\n"
+
+type profileKind uint8
+
+const (
+	profileSlice profileKind = iota
+	profileMap
+)
 
 // Emit an empty profile with the following structure (func_number == -1):
 //
 //	header
 //	-1
-func emitEmptyProfile(w io.Writer) error {
+func emitEmptyProfile(w io.Writer, kind profileKind) error {
 	var b bytes.Buffer
+	var header string
+	switch kind {
+	case profileSlice:
+		header = sliceHeader
+	case profileMap:
+		header = mapHeader
+	default:
+		return fmt.Errorf("unknown profile kind: %v", kind)
+	}
 	b.WriteString(header)
 	fmt.Fprintln(&b, "-1")
 	_, err := w.Write(b.Bytes())
@@ -84,12 +101,21 @@ func emitEmptyProfile(w io.Writer) error {
 //	...
 //
 // If func_number == -1, the profile is considered empty.
-func (g *globalStat) emitProfile(w io.Writer) error {
+func (g *globalStat) emitProfile(w io.Writer, kind profileKind) error {
 	if len(g.depthStats) == 0 {
-		return emitEmptyProfile(w)
+		return emitEmptyProfile(w, kind)
 	}
 
 	var b bytes.Buffer
+	var header string
+	switch kind {
+	case profileSlice:
+		header = sliceHeader
+	case profileMap:
+		header = mapHeader
+	default:
+		return fmt.Errorf("unknown profile kind: %v", kind)
+	}
 	b.WriteString(header)
 
 	allHashes := make(map[funcHash]int)

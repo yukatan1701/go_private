@@ -103,6 +103,7 @@ const (
 	// AllocFree is the alloc-free events experiment.
 	AllocFree Experiment = 1 + iota
 	Growslice
+	MapAccess
 
 	NumExperiments
 )
@@ -115,6 +116,7 @@ var experiments = [...]string{
 	NoExperiment: "None",
 	AllocFree:    "AllocFree",
 	Growslice:    "Growslice",
+	MapAccess:    "MapAccess",
 }
 
 // Experimental events.
@@ -140,6 +142,10 @@ const (
 
 	// Experimental slice growth event.
 	EvGrowslice
+
+	EvGrowMap
+	EvMapAssign
+	EvNewMap
 
 	MaxExperimentalEvent
 )
@@ -506,6 +512,27 @@ var specs = [...]EventSpec{
 		IsTimedEvent: true,
 		StackIDs:     []int{5},
 		Experiment:   Growslice,
+	},
+	EvGrowMap: {
+		Name:         "GrowMap",
+		Args:         []string{"dt", "id", "typehash", "used", "cap", "stack"},
+		IsTimedEvent: true,
+		StackIDs:     []int{5},
+		Experiment:   MapAccess,
+	},
+	EvMapAssign: {
+		Name:         "MapAssign",
+		Args:         []string{"dt", "id", "typehash", "keyhash", "value", "length", "kind", "stack"},
+		IsTimedEvent: true,
+		StackIDs:     []int{7},
+		Experiment:   MapAccess,
+	},
+	EvNewMap: {
+		Name:         "NewMap",
+		Args:         []string{"dt", "id", "typehash", "hint", "capacity", "stack"},
+		IsTimedEvent: true,
+		StackIDs:     []int{5},
+		Experiment:   MapAccess,
 	},
 }
 

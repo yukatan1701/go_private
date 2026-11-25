@@ -183,6 +183,7 @@ package runtime
 
 import (
 	"internal/runtime/atomic"
+	"internal/runtime/maps"
 	"internal/trace/tracev2"
 	"unsafe"
 )
@@ -407,6 +408,9 @@ func StartTrace() error {
 	if debug.tracegrowslice.Load() != 0 {
 		trace.enabledGrowslice = true
 	}
+	if debug.tracemap.Load() != 0 {
+		maps.SetMapTracingEnabled(true)
+	}
 	trace.gen.Store(firstGen)
 
 	// Wait for exitingSyscall to drain.
@@ -605,6 +609,7 @@ func traceAdvance(stopTrace bool) {
 			unlock(&trace.lock)
 
 			trace.enabledGrowslice = false
+			maps.SetMapTracingEnabled(false)
 			// Clear trace.enabled. It is totally OK for this value to be stale,
 			// because traceAcquire will always double-check gen.
 			trace.enabled = false
@@ -788,6 +793,7 @@ func traceAdvance(stopTrace bool) {
 			debug.malloc = trace.debugMalloc
 		}
 		trace.enabledGrowslice = false
+		maps.SetMapTracingEnabled(false)
 	}
 
 	// Block until the trace reader has finished processing the last generation.

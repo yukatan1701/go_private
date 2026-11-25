@@ -626,6 +626,40 @@ func (tl traceLocker) Growslice(oldPtr, newPtr uintptr, oldCap, newCap int) {
 		tl.stack(3))
 }
 
+// GrowMap emits a GrowMap event.
+func (tl traceLocker) GrowMap(id uint64, typehash uint32, used uint64, capacity uint64) {
+	tl.eventWriter(tracev2.GoRunning, tracev2.ProcRunning).event(
+		tracev2.EvGrowMap,
+		traceArg(id),
+		traceArg(uint64(typehash)),
+		traceArg(uint64(used)),
+		traceArg(capacity),
+		tl.stack(5))
+}
+
+// GrowMap emits a GrowMap event.
+func (tl traceLocker) MapAssign(id uint64, typehash uint32, keyhash uint64, value uint64, length uint64, kind traceMapAssignKind) {
+	tl.eventWriter(tracev2.GoRunning, tracev2.ProcRunning).event(
+		tracev2.EvMapAssign,
+		traceArg(id),
+		traceArg(uint64(typehash)),
+		traceArg(uint64(keyhash)),
+		traceArg(uint64(value)),
+		traceArg(uint64(length)),
+		traceArg(uint64(kind)),
+		tl.stack(4))
+}
+
+func (tl traceLocker) NewMap(id uint64, typehash uint32, hint uintptr, capacity uint64) {
+	tl.eventWriter(tracev2.GoRunning, tracev2.ProcRunning).event(
+		tracev2.EvNewMap,
+		traceArg(id),
+		traceArg(uint64(typehash)),
+		traceArg(uint64(hint)),
+		traceArg(capacity),
+		tl.stack(5))
+}
+
 // To access runtime functions from runtime/trace.
 // See runtime/trace/annotation.go
 

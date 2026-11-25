@@ -250,9 +250,18 @@ func Main(archInit func(*ssagen.ArchInfo)) {
 	var sliceProfile *pgoir.SliceProfile
 	if base.Flag.SliceProfile != "" {
 		var err error
-		sliceProfile, err = pgoir.NewSliceProfile(base.Flag.SliceProfile)
+		sliceProfile, err = pgoir.NewSliceProfile(base.Flag.SliceProfile, pgoir.ExtraProfileSlice)
 		if err != nil {
 			log.Fatalf("%s: %v", base.Flag.SliceProfile, err)
+		}
+	}
+
+	var mapProfile *pgoir.SliceProfile
+	if base.Flag.MapProfile != "" {
+		var err error
+		mapProfile, err = pgoir.NewSliceProfile(base.Flag.MapProfile, pgoir.ExtraProfileMap)
+		if err != nil {
+			log.Fatalf("%s: %v", base.Flag.MapProfile, err)
 		}
 	}
 
@@ -297,6 +306,7 @@ func Main(archInit func(*ssagen.ArchInfo)) {
 	deadlocals.Funcs(typecheck.Target.Funcs)
 
 	pgoir.LoadAppendStatistics(typecheck.Target.Funcs, sliceProfile)
+	pgoir.LoadMakeMapStatistics(typecheck.Target.Funcs, mapProfile)
 
 	// Escape analysis.
 	// Required for moving heap allocations onto stack,

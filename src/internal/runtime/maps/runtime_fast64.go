@@ -200,6 +200,10 @@ func runtime_mapassign_fast64(typ *abi.MapType, m *Map, key uint64) unsafe.Point
 		hash = memHash64Fallback(key, m.seed)
 	}
 
+	if traceMapEnabled {
+		traceMapAssign(m.id, typ.Hash, hash, key, m.used, traceMapAssign64)
+	}
+
 	// Set writing after calling Hasher, since Hasher may panic, in which
 	// case we have not actually done a write.
 	m.writing ^= 1 // toggle, see comment on writing
@@ -416,6 +420,10 @@ func runtime_mapassign_fast64ptr(typ *abi.MapType, m *Map, key unsafe.Pointer) u
 		hash = memHash64AES(uint64((uintptr)(key)), m.seed)
 	} else {
 		hash = memHash64Fallback(uint64((uintptr)(key)), m.seed)
+	}
+
+	if traceMapEnabled {
+		traceMapAssign(m.id, typ.Hash, hash, uint64(uintptr(key)), m.used, traceMapAssign64ptr)
 	}
 
 	// Set writing after calling Hasher, since Hasher may panic, in which

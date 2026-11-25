@@ -44,6 +44,8 @@ type chain struct {
 	stackSeq []uint64 // stack IDs along this chain
 }
 
+type typeHash uint32
+
 type stack struct {
 	id           uint64
 	frames       []frame
@@ -51,6 +53,7 @@ type stack struct {
 	num          uint        // number of times the stack appeared in the trace
 	hash         stackHash
 	chains       []chain
+	maps         map[uint64]*mapInfo
 	intermediate bool
 }
 
@@ -75,6 +78,46 @@ type generation struct {
 	// chain it belongs to. lastPtrToChain maps the last pointer of each chain
 	// to the chain's root stack, so oldPtr identifies the chain.
 	lastPtrToChain map[uintptr]chainInfo
+	maps           map[uint64]*mapInfo
+	mapAllocStacks map[*stack]struct{}
+	//mapIdToRootStack map[uint64]*stack
+}
+
+type traceMapAssignKind uint8
+
+const (
+	traceMapAssignUnknown traceMapAssignKind = iota
+	traceMapAssign32
+	traceMapAssign32ptr
+	traceMapAssign64
+	traceMapAssign64ptr
+	traceMapAssignString
+	traceMapAssignGeneric
+)
+
+type mapInfo struct {
+	id        uint64
+	assignNum uint64
+	typehash  typeHash
+	// key -> value
+	keys       map[uintptr]uint64
+	kind       traceMapAssignKind
+	hint       uint64
+	startCap   uint64
+	endCap     uint64
+	length     uint64
+	allocStack *stack
+}
+
+type globalMap struct {
+	hasMakemap bool
+	assignNums map[uint64]int
+	typehash   typeHash
+	// key -> value
+	keys       map[uintptr]uint64
+	kind       traceMapAssignKind
+	lengths    map[uint64]int
+	capacities map[uint64]int
 }
 
 func newStack(id uint64) *stack {
@@ -83,6 +126,7 @@ func newStack(id uint64) *stack {
 		frames:  make([]frame, 0),
 		newCaps: make(map[int]int),
 		chains:  make([]chain, 0),
+		maps:    make(map[uint64]*mapInfo),
 	}
 }
 
@@ -92,6 +136,8 @@ func newGeneration(id int) *generation {
 		stacks:         make(map[uint64]*stack),
 		stringIdToHash: make(map[int]stringHash),
 		lastPtrToChain: make(map[uintptr]chainInfo),
+		maps:           make(map[uint64]*mapInfo),
+		mapAllocStacks: make(map[*stack]struct{}),
 	}
 }
 
@@ -226,4 +272,132 @@ func (gen *generation) canMerge() bool {
 		}
 	}
 	return true
+}
+
+func (gen *generation) readMapAssign(ev *raw.Event) error {
+	if ev.Ev != tracev2.EvMapAssign {
+		return fmt.Errorf("%s: invalid event: got %d, want %d", parsingErrPrefix, ev.Ev, tracev2.EvMapAssign)
+	}
+	// Args: dt (skipped), id, typehash, key, value, length, kind, stackId
+	spec := ev.Version.Specs()[ev.Ev]
+	argNum := len(spec.Args)
+	if len(ev.Args) != argNum {
+		return fmt.Errorf("%s: invalid number of args: got %d, want %d", parsingErrPrefix, len(ev.Args), argNum)
+	}
+	id := ev.Args[1]
+	typehash := typeHash(ev.Args[2])
+	key := uintptr(ev.Args[3])
+	value := uint64(ev.Args[4])
+	length := uint64(ev.Args[5])
+	kind := traceMapAssignKind(ev.Args[6])
+	stackId := ev.Args[7]
+	if _, ok := gen.stacks[stackId]; !ok {
+		gen.stacks[stackId] = newStack(stackId)
+	}
+	stack := gen.stacks[stackId]
+	stack.num++
+	var info *mapInfo
+	var ok bool
+	if info, ok = gen.maps[id]; !ok {
+		info = &mapInfo{
+			id:       id,
+			typehash: typehash,
+			kind:     traceMapAssignUnknown,
+			keys:     make(map[uintptr]uint64),
+			hint:     0, // ???
+			startCap: 0, // TODO: ???
+			endCap:   0,
+		}
+		gen.maps[id] = info
+	}
+
+	info.typehash = typehash
+	info.assignNum++
+	info.kind = kind
+	info.length = max(info.length, length)
+	info.keys[key] = value
+	return nil
+}
+
+func (gen *generation) readGrowMap(ev *raw.Event) error {
+	if ev.Ev != tracev2.EvGrowMap {
+		return fmt.Errorf("%s: invalid event: got %d, want %d", parsingErrPrefix, ev.Ev, tracev2.EvGrowMap)
+	}
+	// Args: dt (skipped), id, typehash, used, cap, stackId
+	spec := ev.Version.Specs()[ev.Ev]
+	argNum := len(spec.Args)
+	if len(ev.Args) != argNum {
+		return fmt.Errorf("%s: invalid number of args: got %d, want %d", parsingErrPrefix, len(ev.Args), argNum)
+	}
+	id := ev.Args[1]
+	typehash := typeHash(ev.Args[2])
+	//used := uintptr(ev.Args[3])
+	capacity := uint64(ev.Args[4])
+	stackId := ev.Args[5]
+	if _, ok := gen.stacks[stackId]; !ok {
+		gen.stacks[stackId] = newStack(stackId)
+	}
+	stack := gen.stacks[stackId]
+	stack.num++
+	var info *mapInfo
+	var ok bool
+	if info, ok = gen.maps[id]; !ok {
+		info = &mapInfo{
+			id:       id,
+			typehash: typehash,
+			kind:     traceMapAssignUnknown,
+			keys:     make(map[uintptr]uint64),
+			startCap: capacity,
+			endCap:   capacity,
+		}
+		gen.maps[id] = info
+	}
+	info.endCap = max(info.endCap, capacity)
+	//gen.maps[id].newCaps[int(capacity)]++
+	return nil
+}
+
+func (gen *generation) readNewMap(ev *raw.Event) error {
+	if ev.Ev != tracev2.EvNewMap {
+		return fmt.Errorf("%s: invalid event: got %d, want %d", parsingErrPrefix, ev.Ev, tracev2.EvNewMap)
+	}
+	// Args: dt (skipped), id, typehash, hint, capacity, stackId
+	spec := ev.Version.Specs()[ev.Ev]
+	argNum := len(spec.Args)
+	if len(ev.Args) != argNum {
+		return fmt.Errorf("%s: invalid number of args: got %d, want %d", parsingErrPrefix, len(ev.Args), argNum)
+	}
+	id := uint64(ev.Args[1])
+	typehash := typeHash(ev.Args[2])
+	hint := uint64(ev.Args[3])
+	capacity := ev.Args[4]
+	stackId := ev.Args[5]
+	if _, ok := gen.stacks[stackId]; !ok {
+		gen.stacks[stackId] = newStack(stackId)
+	}
+	stack := gen.stacks[stackId]
+	stack.num++
+	var info *mapInfo
+	if mp, ok := gen.maps[id]; ok {
+		info = mp
+		info.hint = hint
+		info.startCap = min(info.startCap, capacity)
+		info.endCap = max(info.endCap, capacity)
+	} else {
+		info = &mapInfo{
+			id:       id,
+			typehash: typehash,
+			kind:     traceMapAssignUnknown,
+			keys:     make(map[uintptr]uint64),
+			hint:     hint,
+			startCap: 0,
+			endCap:   capacity,
+		}
+		gen.maps[id] = info
+	}
+	info.allocStack = stack
+	gen.mapAllocStacks[stack] = struct{}{}
+	stack.maps[id] = info
+	//stack.newCaps[int(capacity)]++
+	return nil
 }

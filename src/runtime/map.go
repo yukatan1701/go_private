@@ -317,3 +317,57 @@ func mapclone(m any) any {
 	e.data = (unsafe.Pointer)(map_)
 	return m
 }
+
+//go:linkname traceGrowMap runtime.traceGrowMap
+func traceGrowMap(id uint64, typehash uint32, used uint64, capacity uint64) {
+	if maps.MapTracingEnabled() {
+		gp := getg()
+		if gp == gp.m.curg {
+			trace := traceAcquire()
+			if trace.ok() {
+				trace.GrowMap(id, typehash, used, capacity)
+				traceRelease(trace)
+			}
+		}
+	}
+}
+
+type traceMapAssignKind uint8
+
+const (
+	traceMapAssignUnknown traceMapAssignKind = iota
+	traceMapAssign32
+	traceMapAssign32ptr
+	traceMapAssign64
+	traceMapAssign64ptr
+	traceMapAssignString
+	traceMapAssignGeneric
+)
+
+//go:linkname traceMapAssign runtime.traceMapAssign
+func traceMapAssign(id uint64, typehash uint32, keyhash uintptr, value uint64, length uint64, kind traceMapAssignKind) {
+	if maps.MapTracingEnabled() {
+		gp := getg()
+		if gp == gp.m.curg {
+			trace := traceAcquire()
+			if trace.ok() {
+				trace.MapAssign(id, typehash, uint64(keyhash), value, length, kind)
+				traceRelease(trace)
+			}
+		}
+	}
+}
+
+//go:linkname traceNewMap runtime.traceNewMap
+func traceNewMap(id uint64, typehash uint32, hint uintptr, capacity uint64) {
+	if maps.MapTracingEnabled() {
+		gp := getg()
+		if gp == gp.m.curg {
+			trace := traceAcquire()
+			if trace.ok() {
+				trace.NewMap(id, typehash, hint, capacity)
+				traceRelease(trace)
+			}
+		}
+	}
+}

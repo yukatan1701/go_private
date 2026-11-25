@@ -68,7 +68,8 @@ var (
 	httpFlag      = flag.String("http", "localhost:0", "HTTP server listen address (e.g., ':6060')")
 	pprofFlag     = flag.String("pprof", "", "print a pprof-like profile instead")
 	debugFlag     = flag.String("d", "", "print debug info and exit (modes: wire, parsed, footprint)")
-	profExtra     = flag.String("profextra", "", "generate an additional profile from the trace (modes: slice)")
+	profExtra     = flag.String("profextra", "", "generate an additional profile from the trace (modes: slice, map)")
+	typesJSON     = flag.String("typesjson", "", "file with type hashes and their additional info in JSON format")
 	traceListFile = flag.String("tracelistfile", "", "file listing trace files")
 
 	// The binary file name, left here for serveSVGProfile.
@@ -144,8 +145,10 @@ func main() {
 		switch *profExtra {
 		case "slice":
 			logAndDie(extra.ProcessExtraTrace(tracef, *traceListFile))
+		case "map":
+			logAndDie(extra.ProcessExtraMapTrace(tracef, *traceListFile, *typesJSON))
 		default:
-			logAndDie(fmt.Errorf("invalid -profextra mode %q; want \"slice\"", *profExtra))
+			logAndDie(fmt.Errorf("invalid -profextra mode %q; want \"slice\" or \"map\"", *profExtra))
 		}
 	}
 

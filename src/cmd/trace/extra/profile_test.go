@@ -18,7 +18,7 @@ func TestEmitProfileEmpty(t *testing.T) {
 	} {
 		gs := &globalStat{depthStats: stats}
 		var buf bytes.Buffer
-		if err := gs.emitProfile(&buf); err != nil {
+		if err := gs.emitProfile(&buf, profileSlice); err != nil {
 			t.Fatalf("emitProfile() error: %v", err)
 		}
 		const want = "EXTRA SLICE PROFILE V1\n-1\n"
@@ -55,7 +55,7 @@ func TestEmitProfileNonEmptyDepths(t *testing.T) {
 		},
 	}
 	var buf bytes.Buffer
-	if err := gs.emitProfile(&buf); err != nil {
+	if err := gs.emitProfile(&buf, profileSlice); err != nil {
 		t.Fatalf("emitProfile() error: %v", err)
 	}
 	const want = "EXTRA SLICE PROFILE V1\n2\n0 pkg.doAppend\n1 pkg.caller\n1\n1\n1 0 10 0 4\n1\n2 0 10 1 20 0 64\n"

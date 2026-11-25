@@ -1228,6 +1228,9 @@ var tracev2Type2Kind = [...]EventKind{
 	tracev2.EvGoroutineStackAlloc: EventExperimental,
 	tracev2.EvGoroutineStackFree:  EventExperimental,
 	tracev2.EvGrowslice:           EventExperimental,
+	tracev2.EvGrowMap:             EventExperimental,
+	tracev2.EvMapAssign:           EventExperimental,
+	tracev2.EvNewMap:              EventExperimental,
 	evSync:                        EventSync,
 }
 

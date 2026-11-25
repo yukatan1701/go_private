@@ -179,6 +179,9 @@ func runtime_mapassign(typ *abi.MapType, m *Map, key unsafe.Pointer) unsafe.Poin
 	}
 
 	hash := typ.Hasher(key, m.seed)
+	if traceMapEnabled {
+		traceMapAssign(m.id, typ.Hash, hash, 0, m.used, traceMapAssignGeneric)
+	}
 
 	// Set writing after calling Hasher, since Hasher may panic, in which
 	// case we have not actually done a write.
