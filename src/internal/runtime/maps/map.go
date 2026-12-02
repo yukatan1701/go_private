@@ -262,6 +262,9 @@ type Map struct {
 	// clearSeq is a sequence counter of calls to Clear. It is used to
 	// detect map clears during iteration.
 	clearSeq uint64
+
+	// id is a random identifier assigned when the map is created.
+	id uint64
 }
 
 // Use 64-bit hash on 64-bit systems, except on Wasm, where we use
@@ -286,6 +289,7 @@ func NewMap(mt *abi.MapType, hint uintptr, m *Map, maxAlloc uintptr) *Map {
 	}
 
 	m.seed = uintptr(rand())
+	m.id = rand()
 
 	if hint <= abi.MapGroupSlots {
 		// A small map can fill all 8 slots, so no need to increase
@@ -350,6 +354,7 @@ func NewMap(mt *abi.MapType, hint uintptr, m *Map, maxAlloc uintptr) *Map {
 func NewEmptyMap() *Map {
 	m := new(Map)
 	m.seed = uintptr(rand())
+	m.id = rand()
 	// See comment in NewMap. No need to eager allocate a group.
 	return m
 }
@@ -811,6 +816,7 @@ func (m *Map) Clone(typ *abi.MapType) *Map {
 	// Shallow copy the Map structure.
 	m2 := new(Map)
 	*m2 = *m
+	m2.id = rand()
 	m = m2
 
 	// We need to just deep copy the dirPtr field.
