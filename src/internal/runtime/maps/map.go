@@ -238,6 +238,9 @@ type Map struct {
 	// clearSeq is a sequence counter of calls to Clear. It is used to
 	// detect map clears during iteration.
 	clearSeq uint64
+
+	// id is a random identifier assigned when the map is created.
+	id uint64
 }
 
 func depthToShift(depth uint8) uint8 {
@@ -258,6 +261,7 @@ func NewMap(mt *abi.SwissMapType, hint uintptr, m *Map, maxAlloc uintptr) *Map {
 	}
 
 	m.seed = uintptr(rand())
+	m.id = rand()
 
 	if hint <= abi.SwissMapGroupSlots {
 		// A small map can fill all 8 slots, so no need to increase
@@ -322,6 +326,7 @@ func NewMap(mt *abi.SwissMapType, hint uintptr, m *Map, maxAlloc uintptr) *Map {
 func NewEmptyMap() *Map {
 	m := new(Map)
 	m.seed = uintptr(rand())
+	m.id = rand()
 	// See comment in NewMap. No need to eager allocate a group.
 	return m
 }

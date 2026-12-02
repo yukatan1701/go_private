@@ -402,16 +402,17 @@ func walkMakeSwissMap(n *ir.MakeExpr, init *ir.Nodes) ir.Node {
 		// allocated by makemap. Therefore, no groups need to be
 		// allocated in this code path.
 		if n.Esc() == ir.EscNone {
-			// Only need to initialize m.seed since
-			// m map has been allocated on the stack already.
-			// m.seed = uintptr(rand())
-			rand := mkcall("rand", types.Types[types.TUINT64], init)
+			// The stack-allocated map only needs its seed and ID initialized.
+			seed := mkcall("rand", types.Types[types.TUINT64], init)
 			seedSym := mapType.Field(1).Sym // m.seed see reflectdata/map_swiss.go
-			appendWalkStmt(init, ir.NewAssignStmt(base.Pos, ir.NewSelectorExpr(base.Pos, ir.ODOT, m, seedSym), typecheck.Conv(rand, types.Types[types.TUINTPTR])))
+			appendWalkStmt(init, ir.NewAssignStmt(base.Pos, ir.NewSelectorExpr(base.Pos, ir.ODOT, m, seedSym), typecheck.Conv(seed, types.Types[types.TUINTPTR])))
+			id := mkcall("rand", types.Types[types.TUINT64], init)
+			idSym := mapType.Field(8).Sym // m.id see reflectdata/map_swiss.go
+			appendWalkStmt(init, ir.NewAssignStmt(base.Pos, ir.NewSelectorExpr(base.Pos, ir.ODOT, m, idSym), id))
 			return typecheck.ConvNop(m, t)
 		}
 		// Call runtime.makemap_small to allocate a
-		// map on the heap and initialize the map's seed field.
+		// map on the heap and initialize its seed and ID.
 		fn := typecheck.LookupRuntime("makemap_small", t.Key(), t.Elem())
 		return mkcall1(fn, n.Type(), init)
 	}

@@ -162,6 +162,7 @@ func SwissMapType() *types.Type {
 	//     // N.B Padding
 	//
 	//     clearSeq uint64
+	//     id uint64
 	// }
 	// must match internal/runtime/maps/map.go:Map.
 	fields := []*types.Field{
@@ -173,6 +174,7 @@ func SwissMapType() *types.Type {
 		makefield("globalShift", types.Types[types.TUINT8]),
 		makefield("writing", types.Types[types.TUINT8]),
 		makefield("clearSeq", types.Types[types.TUINT64]),
+		makefield("id", types.Types[types.TUINT64]),
 	}
 
 	n := ir.NewDeclNameAt(src.NoXPos, ir.OTYPE, ir.Pkgs.InternalMaps.Lookup("Map"))
@@ -183,9 +185,9 @@ func SwissMapType() *types.Type {
 	m.SetUnderlying(types.NewStruct(fields))
 	types.CalcSize(m)
 
-	// The size of Map should be 48 bytes on 64 bit
-	// and 32 bytes on 32 bit platforms.
-	if size := int64(2*8 + 4*types.PtrSize /* one extra for globalDepth/globalShift/writing + padding */); m.Size() != size {
+	// The size of Map should be 56 bytes on 64 bit
+	// and 40 bytes on 32 bit platforms.
+	if size := int64(3*8 + 4*types.PtrSize /* one extra for globalDepth/globalShift/writing + padding */); m.Size() != size {
 		base.Fatalf("internal/runtime/maps.Map size not correct: got %d, want %d", m.Size(), size)
 	}
 
