@@ -43,6 +43,7 @@ type symsStruct struct {
 	MallocGCSmallNoScan       [8]*obj.LSym
 	MallocGCSmallScanNoHeader [8]*obj.LSym
 	Memmove                   *obj.LSym
+	TraceMemmove              *obj.LSym
 	Memequal                  *obj.LSym
 	Msanread                  *obj.LSym
 	Msanwrite                 *obj.LSym

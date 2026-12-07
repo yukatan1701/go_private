@@ -453,6 +453,7 @@ var passes = [...]ssa.Pass{
 	{Name: "lower", Fn: lower, Required: true},
 	{Name: "addressing modes", Fn: addressingModes, Required: false},
 	{Name: "late lower", Fn: lateLower, Required: true},
+	{Name: "instrument memmove", Fn: instrumentMemmove, Required: true},
 	{Name: "pair", Fn: pair},
 	{Name: "lowered deadcode for cse", Fn: deadcode}, // deadcode immediately before CSE avoids CSE making dead values live again
 	{Name: "lowered cse", Fn: cse},
@@ -537,6 +538,9 @@ var passOrder = [...]constraint{
 	{"schedule", "regalloc"},
 	// the rules in late lower run after the general rules.
 	{"lower", "late lower"},
+	// Instrument only surviving calls, then check the new lowered values.
+	{"late lower", "instrument memmove"},
+	{"instrument memmove", "checkLower"},
 	// late lower may generate some values that need to be CSEed.
 	{"late lower", "lowered cse"},
 	// checkLower must run after lowering & subsequent dead code elim
