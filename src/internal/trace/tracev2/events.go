@@ -104,6 +104,7 @@ const (
 	AllocFree Experiment = 1 + iota
 	Growslice
 	MapAccess
+	Memmove
 
 	NumExperiments
 )
@@ -117,6 +118,7 @@ var experiments = [...]string{
 	AllocFree:    "AllocFree",
 	Growslice:    "Growslice",
 	MapAccess:    "MapAccess",
+	Memmove:      "Memmove",
 }
 
 // Experimental events.
@@ -146,6 +148,7 @@ const (
 	EvGrowMap
 	EvMapAssign
 	EvNewMap
+	EvMemmove
 
 	MaxExperimentalEvent
 )
@@ -533,6 +536,13 @@ var specs = [...]EventSpec{
 		IsTimedEvent: true,
 		StackIDs:     []int{5},
 		Experiment:   MapAccess,
+	},
+	EvMemmove: {
+		Name:         "Memmove",
+		Args:         []string{"dt", "length", "stack"},
+		IsTimedEvent: true,
+		StackIDs:     []int{2},
+		Experiment:   Memmove,
 	},
 }
 

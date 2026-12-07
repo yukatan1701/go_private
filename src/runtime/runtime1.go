@@ -359,6 +359,9 @@ var debug struct {
 	tracegrowslice atomic.Int32
 
 	tracemap atomic.Int32
+
+	// tracememmove controls whether execution traces contain Memmove events.
+	tracememmove atomic.Int32
 }
 
 var dbgvars = []*dbgVar{
@@ -396,6 +399,7 @@ var dbgvars = []*dbgVar{
 	{name: "tracebacklabels", atomic: &debug.tracebacklabels, def: 1},
 	{name: "tracegrowslice", atomic: &debug.tracegrowslice},
 	{name: "tracemap", atomic: &debug.tracemap},
+	{name: "tracememmove", atomic: &debug.tracememmove},
 	{name: "tracefpunwindoff", value: &debug.tracefpunwindoff},
 	{name: "updatemaxprocs", value: &debug.updatemaxprocs, def: 1},
 }

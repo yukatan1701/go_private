@@ -168,6 +168,13 @@ func traceGrowsliceEnabled() bool {
 	return trace.enabledGrowslice
 }
 
+// traceMemmoveEnabled reports whether the current trace enables Memmove events.
+//
+//go:nosplit
+func traceMemmoveEnabled() bool {
+	return trace.enabledMemmove
+}
+
 // traceShuttingDown returns true if the trace is currently shutting down.
 func traceShuttingDown() bool {
 	return trace.shutdown.Load()
@@ -624,6 +631,14 @@ func (tl traceLocker) Growslice(oldPtr, newPtr uintptr, oldCap, newCap int) {
 		traceArg(uint64(oldPtr)), traceArg(uint64(newPtr)),
 		traceArg(uint64(oldCap)), traceArg(uint64(newCap)),
 		tl.stack(3))
+}
+
+// Memmove emits a Memmove event with the length in bytes and the call stack.
+func (tl traceLocker) Memmove(length uintptr) {
+	if traceMemmoveEnabled() {
+		tl.eventWriter(tracev2.GoRunning, tracev2.ProcRunning).event(
+			tracev2.EvMemmove, traceArg(uint64(length)), tl.stack(3))
+	}
 }
 
 // GrowMap emits a GrowMap event.
