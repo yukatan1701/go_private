@@ -31,6 +31,7 @@ type symsStruct struct {
 	Growslice         *obj.LSym
 	GrowsliceSpecial  *obj.LSym
 	InterfaceSwitch   *obj.LSym
+	TraceMemmove      *obj.LSym
 	Memmove           *obj.LSym
 	Msanread          *obj.LSym
 	Msanwrite         *obj.LSym

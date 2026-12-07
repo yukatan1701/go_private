@@ -124,6 +124,7 @@ func InitConfig() {
 	ir.Syms.GrowsliceSpecial = typecheck.LookupRuntimeFunc("growsliceSpecial")
 	ir.Syms.InterfaceSwitch = typecheck.LookupRuntimeFunc("interfaceSwitch")
 	ir.Syms.Memmove = typecheck.LookupRuntimeFunc("memmove")
+	ir.Syms.TraceMemmove = typecheck.LookupRuntimeFunc("traceMemmove")
 	ir.Syms.Msanread = typecheck.LookupRuntimeFunc("msanread")
 	ir.Syms.Msanwrite = typecheck.LookupRuntimeFunc("msanwrite")
 	ir.Syms.Msanmove = typecheck.LookupRuntimeFunc("msanmove")

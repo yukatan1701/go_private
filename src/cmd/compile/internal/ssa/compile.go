@@ -488,6 +488,7 @@ var passes = [...]pass{
 	{name: "lower", fn: lower, required: true},
 	{name: "addressing modes", fn: addressingModes, required: false},
 	{name: "late lower", fn: lateLower, required: true},
+	{name: "instrument memmove", fn: instrumentMemmove, required: true},
 	{name: "lowered deadcode for cse", fn: deadcode}, // deadcode immediately before CSE avoids CSE making dead values live again
 	{name: "lowered cse", fn: cse},
 	{name: "elim unread autos", fn: elimUnreadAutos},
@@ -562,6 +563,9 @@ var passOrder = [...]constraint{
 	{"schedule", "regalloc"},
 	// the rules in late lower run after the general rules.
 	{"lower", "late lower"},
+	// Instrument only surviving calls, then check the new lowered values.
+	{"late lower", "instrument memmove"},
+	{"instrument memmove", "checkLower"},
 	// late lower may generate some values that need to be CSEed.
 	{"late lower", "lowered cse"},
 	// checkLower must run after lowering & subsequent dead code elim

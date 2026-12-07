@@ -629,6 +629,24 @@ func (tl traceLocker) Growslice(oldPtr, newPtr uintptr, oldCap, newCap int) {
 		tl.stack(3))
 }
 
+// traceMemmove is called by compiler-inserted instrumentation.
+//
+//go:noinline
+func traceMemmove(length uintptr) {
+	if !traceMemmoveEnabled() {
+		return
+	}
+	gp := getg()
+	if gp != gp.m.curg || gp.m.trace.seqlock.Load()%2 != 0 {
+		return
+	}
+	tl := traceAcquire()
+	if tl.ok() {
+		tl.Memmove(length)
+		traceRelease(tl)
+	}
+}
+
 // Memmove emits a Memmove event with the length in bytes and the call stack.
 func (tl traceLocker) Memmove(length uintptr) {
 	if traceMemmoveEnabled() {
