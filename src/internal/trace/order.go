@@ -161,8 +161,9 @@ var orderingDispatch = [256]orderingHandleFunc{
 	go122.EvGoroutineStackAlloc: (*ordering).advanceAllocFree,
 	go122.EvGoroutineStackFree:  (*ordering).advanceAllocFree,
 
-	// Experimental slice growth event.
-	go122.EvGrowslice: (*ordering).advanceGrowslice,
+	// Experimental events that require a running goroutine.
+	go122.EvGrowslice: (*ordering).advanceUserEvent,
+	go122.EvMemmove:   (*ordering).advanceUserEvent,
 
 	go122.EvGrowMap:   (*ordering).advanceGrowMap,
 	go122.EvMapAssign: (*ordering).advanceMapAssign,
@@ -1091,7 +1092,7 @@ func (o *ordering) advanceAllocFree(ev *baseEvent, evt *evTable, m ThreadID, gen
 	return curCtx, true, nil
 }
 
-func (o *ordering) advanceGrowslice(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {
+func (o *ordering) advanceUserEvent(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {
 	// Handle a simple instantaneous event that requires a G and a P.
 	if err := validateCtx(curCtx, event.UserGoReqs); err != nil {
 		return curCtx, false, err

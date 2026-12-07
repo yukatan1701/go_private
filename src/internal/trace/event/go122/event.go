@@ -86,6 +86,7 @@ const (
 	AllocFree event.Experiment = 1 + iota
 	Growslice
 	MapAccess
+	Memmove
 )
 
 // Experimental events.
@@ -115,6 +116,7 @@ const (
 	EvGrowMap
 	EvMapAssign
 	EvNewMap
+	EvMemmove
 )
 
 // EventString returns the name of a Go 1.22 event.
@@ -491,6 +493,13 @@ var specs = [...]event.Spec{
 		IsTimedEvent: true,
 		StackIDs:     []int{5},
 		Experiment:   MapAccess,
+	},
+	EvMemmove: {
+		Name:         "Memmove",
+		Args:         []string{"dt", "length", "stack"},
+		IsTimedEvent: true,
+		StackIDs:     []int{2},
+		Experiment:   Memmove,
 	},
 }
 

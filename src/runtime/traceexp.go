@@ -68,4 +68,5 @@ const (
 	traceEvGrowMap
 	traceEvMapAssign
 	traceEvNewMap
+	traceEvMemmove
 )

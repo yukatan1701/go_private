@@ -217,6 +217,8 @@ It is a comma-separated list of name=val pairs setting these named variables:
 	tracegrowslice: setting tracegrowslice=1 forces the execution tracer to
 	include detailed trace data about slice growth events.
 
+	tracememmove: setting tracememmove=1 enables Memmove events in execution traces.
+
 	tracecheckstackownership: setting tracecheckstackownership=1 enables a debug check in the
 	execution tracer to double-check stack ownership before taking a stack trace.
 

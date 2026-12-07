@@ -141,6 +141,9 @@ var trace struct {
 
 	// enabledGrowslice is set if debug.tracegrowslice is != 0 when tracing begins.
 	enabledGrowslice bool
+
+	// enabledMemmove is set if debug.tracememmove is 1 when tracing begins.
+	enabledMemmove bool
 }
 
 // Trace public API.
@@ -267,6 +270,7 @@ func StartTrace() error {
 	if debug.tracemap.Load() != 0 {
 		maps.SetMapTracingEnabled(true)
 	}
+	trace.enabledMemmove = debug.tracememmove.Load() == 1
 	trace.gen.Store(firstGen)
 
 	// Wait for exitingSyscall to drain.
@@ -444,6 +448,7 @@ func traceAdvance(stopTrace bool) {
 			unlock(&trace.lock)
 
 			trace.enabledGrowslice = false
+			trace.enabledMemmove = false
 			maps.SetMapTracingEnabled(false)
 			// Clear trace.enabled. It is totally OK for this value to be stale,
 			// because traceAcquire will always double-check gen.
@@ -640,6 +645,7 @@ func traceAdvance(stopTrace bool) {
 			debug.malloc = trace.debugMalloc
 		}
 		trace.enabledGrowslice = false
+		trace.enabledMemmove = false
 		maps.SetMapTracingEnabled(false)
 	} else {
 		// Go over each P and emit a status event for it if necessary.

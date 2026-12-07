@@ -732,6 +732,7 @@ var go122Type2Kind = [...]EventKind{
 	go122.EvGrowMap:             EventExperimental,
 	go122.EvMapAssign:           EventExperimental,
 	go122.EvNewMap:              EventExperimental,
+	go122.EvMemmove:             EventExperimental,
 	evSync:                      EventSync,
 }
 
