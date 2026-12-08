@@ -85,10 +85,9 @@ func specializeMemmove(f *Func) {
 func specializeMemmoveCall(f *Func, move, result *Value, call *AuxCall, length int64) {
 	b := move.Block
 	pos := move.Pos.WithNotStmt()
-	hot := f.NewBlock(BlockPlain)
 	cold := f.NewBlock(BlockPlain)
 	join := f.NewBlock(b.Kind)
-	hot.Pos, cold.Pos, join.Pos = pos, pos, b.Pos
+	cold.Pos, join.Pos = pos, b.Pos
 	join.Aux, join.AuxInt, join.Likely = b.Aux, b.AuxInt, b.Likely
 	join.CopyControls(b)
 	for _, edge := range b.Succs {
@@ -150,18 +149,22 @@ func specializeMemmoveCall(f *Func, move, result *Value, call *AuxCall, length i
 	b.Pos = pos
 	b.SetControl(equal)
 	b.Likely = BranchLikely
-	b.AddEdgeTo(hot)
-	b.AddEdgeTo(cold)
-	hot.AddEdgeTo(join)
-	cold.AddEdgeTo(join)
 
 	mem := move.MemoryArg()
 	hotMem := mem
-	if length != 0 {
+	if length == 0 {
+		b.AddEdgeTo(join)
+	} else {
+		hot := f.NewBlock(BlockPlain)
+		hot.Pos = pos
+		b.AddEdgeTo(hot)
+		hot.AddEdgeTo(join)
 		// Use the byte-aligned Move produced by the generic memmove rules.
 		hotMem = hot.NewValue3I(pos, OpMove, types.TypeMem, length, args[0], args[1], mem)
 		hotMem.Aux = types.Types[types.TUINT8]
 	}
+	b.AddEdgeTo(cold)
+	cold.AddEdgeTo(join)
 	coldMem := cold.NewValue1I(pos, OpSelectN, types.TypeMem, 0, move)
 	result.reset(OpPhi)
 	result.AddArgs(hotMem, coldMem)
@@ -170,7 +173,9 @@ func specializeMemmoveCall(f *Func, move, result *Value, call *AuxCall, length i
 	for f.Config.lowerBlock(b) {
 		lowerMemmoveValues(b, firstNew)
 	}
-	lowerMemmoveValues(hot, 0)
+	if length != 0 {
+		lowerMemmoveValues(hotMem.Block, 0)
+	}
 }
 
 func memmoveCall(v *Value) *AuxCall {
