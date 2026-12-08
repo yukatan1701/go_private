@@ -93,7 +93,7 @@ func main() {
 2 0 3 1 7 999 %d
 2 0 3 2 11 999 4
 `
-	for _, predicted := range []int{8, 6} {
+	for _, predicted := range []int{8, 6, 0} {
 		// Keep the build command identical to test that changing the profile
 		// contents invalidates the package's cached compilation.
 		if err := os.WriteFile(filepath.Join(dir, "memmove.prof"), fmt.Appendf(nil, profile, predicted), 0666); err != nil {

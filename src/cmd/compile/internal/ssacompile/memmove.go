@@ -88,11 +88,10 @@ func specializeMemmove(f *ssa.Func) {
 func specializeMemmoveCall(f *ssa.Func, move, result *ssa.Value, call *ssa.AuxCall, length int64) {
 	b := move.Block
 	pos := move.Pos.WithNotStmt()
-	hot := f.NewBlock(block.BlockPlain)
 	cold := f.NewBlock(block.BlockPlain)
 	join := f.NewBlock(b.Kind)
-	hot.Pos, cold.Pos, join.Pos = pos, pos, b.Pos
-	hot.CPUfeatures, cold.CPUfeatures, join.CPUfeatures = b.CPUfeatures, b.CPUfeatures, b.CPUfeatures
+	cold.Pos, join.Pos = pos, b.Pos
+	cold.CPUfeatures, join.CPUfeatures = b.CPUfeatures, b.CPUfeatures
 	join.Aux, join.AuxInt, join.Likely = b.Aux, b.AuxInt, b.Likely
 	join.CopyControls(b)
 	for _, edge := range b.Succs {
@@ -154,18 +153,22 @@ func specializeMemmoveCall(f *ssa.Func, move, result *ssa.Value, call *ssa.AuxCa
 	b.Pos = pos
 	b.SetControl(equal)
 	b.Likely = ssa.BranchLikely
-	b.AddEdgeTo(hot)
-	b.AddEdgeTo(cold)
-	hot.AddEdgeTo(join)
-	cold.AddEdgeTo(join)
 
 	mem := move.MemoryArg()
 	hotMem := mem
-	if length != 0 {
+	if length == 0 {
+		b.AddEdgeTo(join)
+	} else {
+		hot := f.NewBlock(block.BlockPlain)
+		hot.Pos, hot.CPUfeatures = pos, b.CPUfeatures
+		b.AddEdgeTo(hot)
+		hot.AddEdgeTo(join)
 		// Use the byte-aligned Move produced by the generic memmove rules.
 		hotMem = hot.NewValue3I(pos, ssaop.OpMove, types.TypeMem, length, args[0], args[1], mem)
 		hotMem.Aux = types.Types[types.TUINT8]
 	}
+	b.AddEdgeTo(cold)
+	cold.AddEdgeTo(join)
 	coldMem := cold.NewValue1I(pos, ssaop.OpSelectN, types.TypeMem, 0, move)
 	result.Reset(ssaop.OpPhi)
 	result.AddArgs(hotMem, coldMem)
@@ -174,7 +177,9 @@ func specializeMemmoveCall(f *ssa.Func, move, result *ssa.Value, call *ssa.AuxCa
 	for f.Config.LowerBlock(b) {
 		lowerMemmoveValues(b, firstNew)
 	}
-	lowerMemmoveValues(hot, 0)
+	if length != 0 {
+		lowerMemmoveValues(hotMem.Block, 0)
+	}
 }
 
 func memmoveCall(v *ssa.Value) *ssa.AuxCall {
