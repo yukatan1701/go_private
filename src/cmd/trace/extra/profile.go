@@ -53,28 +53,32 @@ type profileStack struct {
 
 const sliceHeader = "EXTRA SLICE PROFILE V1\n"
 const mapHeader = "EXTRA MAP PROFILE V1\n"
+const memmoveHeader = "EXTRA MEMMOVE PROFILE V1\n"
 
 type profileKind uint8
 
 const (
 	profileSlice profileKind = iota
 	profileMap
+	profileMemmove
 )
 
 // Emit an empty profile with the following structure (func_number == -1):
 //
 //	header
 //	-1
-func emitEmptyProfile(w io.Writer, kind profileKind) error {
+func (g *globalStat) emitEmptyProfile(w io.Writer) error {
 	var b bytes.Buffer
 	var header string
-	switch kind {
+	switch g.profKind {
 	case profileSlice:
 		header = sliceHeader
 	case profileMap:
 		header = mapHeader
+	case profileMemmove:
+		header = memmoveHeader
 	default:
-		return fmt.Errorf("unknown profile kind: %v", kind)
+		return fmt.Errorf("unknown profile kind: %v", g.profKind)
 	}
 	b.WriteString(header)
 	fmt.Fprintln(&b, "-1")
@@ -101,20 +105,22 @@ func emitEmptyProfile(w io.Writer, kind profileKind) error {
 //	...
 //
 // If func_number == -1, the profile is considered empty.
-func (g *globalStat) emitProfile(w io.Writer, kind profileKind) error {
+func (g *globalStat) emitProfile(w io.Writer) error {
 	if len(g.depthStats) == 0 {
-		return emitEmptyProfile(w, kind)
+		return g.emitEmptyProfile(w)
 	}
 
 	var b bytes.Buffer
 	var header string
-	switch kind {
+	switch g.profKind {
 	case profileSlice:
 		header = sliceHeader
 	case profileMap:
 		header = mapHeader
+	case profileMemmove:
+		header = memmoveHeader
 	default:
-		return fmt.Errorf("unknown profile kind: %v", kind)
+		return fmt.Errorf("unknown profile kind: %v", g.profKind)
 	}
 	b.WriteString(header)
 
@@ -184,10 +190,10 @@ func (gs *globalStat) validateStatistics() error {
 			if stack.startCap < 0 {
 				return fmt.Errorf("stack at depth %d has negative start capacity %d", depth, stack.startCap)
 			}
-			if stack.predictedCap < 2 {
+			if stack.predictedCap < 2 && gs.profKind != profileMemmove {
 				return fmt.Errorf("stack at depth %d has predicted capacity %d, want at least 2", depth, stack.predictedCap)
 			}
-			if stack.startCap >= stack.predictedCap {
+			if stack.startCap >= stack.predictedCap && gs.profKind != profileMemmove {
 				return fmt.Errorf("stack at depth %d has start capacity %d >= predicted capacity %d", depth, stack.startCap, stack.predictedCap)
 			}
 			maxFrames = max(maxFrames, len(stack.frames))

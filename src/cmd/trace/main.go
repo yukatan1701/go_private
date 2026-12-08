@@ -51,7 +51,7 @@ Flags:
 	-http=addr: HTTP service address (e.g., ':6060')
 	-pprof=type: print a pprof-like profile instead
 	-d=mode: print debug info and exit (modes: wire, parsed, footprint)
-	-profextra=mode: generate an additional profile from the trace (modes: slice, map)
+	-profextra=mode: generate an additional profile from the trace (modes: slice, map, memmove)
 	-tracelistfile=file: merge the traces listed in file
 
 Note that while the various profiles available when launching
@@ -64,7 +64,7 @@ var (
 	httpFlag      = flag.String("http", "localhost:0", "HTTP service address (e.g., ':6060')")
 	pprofFlag     = flag.String("pprof", "", "print a pprof-like profile instead")
 	debugFlag     = flag.String("d", "", "print debug info and exit (modes: wire, parsed, footprint)")
-	profExtra     = flag.String("profextra", "", "generate an additional profile from the trace (modes: slice, map)")
+	profExtra     = flag.String("profextra", "", "generate an additional profile from the trace (modes: slice, map, memmove)")
 	typesJSON     = flag.String("typesjson", "", "file with type hashes and their additional info in JSON format")
 	traceListFile = flag.String("tracelistfile", "", "file listing trace files")
 	tableFile     = flag.String("tablefile", "", "table of statistics")
@@ -144,8 +144,10 @@ func main() {
 			logAndDie(extra.ProcessExtraTrace(tracef, *traceListFile, *tableFile))
 		case "map":
 			logAndDie(extra.ProcessExtraMapTrace(tracef, *traceListFile, *typesJSON))
+		case "memmove":
+			logAndDie(extra.ProcessExtraMemmoveTrace(tracef, *traceListFile))
 		default:
-			logAndDie(fmt.Errorf("invalid -profextra mode %q; want \"slice\" or \"map\"", *profExtra))
+			logAndDie(fmt.Errorf("invalid -profextra mode %q; want \"slice\", \"map\", or \"memmove\"", *profExtra))
 		}
 	}
 

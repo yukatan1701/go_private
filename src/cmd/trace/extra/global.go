@@ -55,6 +55,7 @@ type globalStack struct {
 	// typehash -> info
 	maps  map[typeHash]map[globalChain]*allocInfo
 	hints map[uint64]uint64
+	//lengths map[uintptr]int
 }
 
 type globalFrame struct {
@@ -120,6 +121,7 @@ type trimmedStack struct {
 	hash        stackHash
 	frames      []*globalFrame
 	chains      map[globalChain]*allocInfo
+	lengths     map[uintptr]int
 	totalChains int
 	num         uint
 	bestCand    candidateInfo
@@ -143,6 +145,7 @@ type globalStat struct {
 	depthStats   []depthStat
 	table        io.Writer
 	types        map[uint64]typeInfo
+	profKind     profileKind
 }
 
 func (g *globalStat) addToGlobalFrame(gen *generation, f *frame) (*globalFrame, error) {
@@ -307,6 +310,11 @@ func (g *globalStat) addToGlobalStacks(gen *generation, st *stack) (*globalStack
 		}
 		return nil
 	}
+	/*mergeLengths := func(s *stack, gs *globalStack) {
+		for ln, num := range s.newCaps {
+			gs.newCaps[int(ln)] += num
+		}
+	}*/
 	stackHash := stackHash(hash)
 	if gs, ok := g.globalStacks[stackHash]; ok {
 		// We already have a corresponding global stack, so just update it.
@@ -320,6 +328,7 @@ func (g *globalStat) addToGlobalStacks(gen *generation, st *stack) (*globalStack
 		if _, ok := gen.mapAllocStacks[st]; ok {
 			mergeMaps(st, gs)
 		}
+		//mergeLengths(st, gs)
 		return gs, nil
 	}
 	// Create a new globalStack.
@@ -334,10 +343,12 @@ func (g *globalStat) addToGlobalStacks(gen *generation, st *stack) (*globalStack
 		newCaps: st.newCaps,
 		chains:  gchains,
 		maps:    make(map[typeHash]map[globalChain]*allocInfo),
+		//lengths: make(map[uintptr]int),
 	}
 	if _, ok := gen.mapAllocStacks[st]; ok {
 		mergeMaps(st, gs)
 	}
+	//mergeLengths(st, gs)
 	g.globalStacks[stackHash] = gs
 	return gs, nil
 }
@@ -384,7 +395,7 @@ func (g *globalStat) filterStacks() (ok bool, err error) {
 		}
 		// Exclude stacks that are rare or have fewer than two distinct
 		// capacities.
-		if stack.num < stackNumThreshold || len(stack.newCaps) < 2 {
+		if stack.num < stackNumThreshold || (len(stack.newCaps) < 2 && g.profKind != profileMemmove) {
 			delete(g.globalStacks, hash)
 		}
 	}
@@ -476,13 +487,17 @@ func (g *globalStat) trimStacks(depth uint) ([]*trimmedStack, error) {
 		stackHash := stackHash(hash)
 		if _, ok := trimmedStacks[stackHash]; !ok {
 			trimmedStacks[stackHash] = &trimmedStack{
-				hash:   stackHash,
-				chains: make(map[globalChain]*allocInfo),
-				frames: frames,
+				hash:    stackHash,
+				chains:  make(map[globalChain]*allocInfo),
+				frames:  frames,
+				lengths: make(map[uintptr]int),
 			}
 		}
 		trimmedStack := trimmedStacks[stackHash]
 		trimmedStack.num += gs.num
+		for ln, num := range gs.newCaps {
+			trimmedStack.lengths[uintptr(ln)] += num
+		}
 		mergedChains := trimmedStack.chains
 		for gc, gAllocs := range gs.chains {
 			if _, ok := mergedChains[gc]; !ok {
@@ -496,10 +511,12 @@ func (g *globalStat) trimStacks(depth uint) ([]*trimmedStack, error) {
 			allocs.elemsPerChain = max(allocs.elemsPerChain, gAllocs.elemsPerChain)
 		}
 	}
-	for _, ts := range trimmedStacks {
-		ok := ts.filterAndSortChains()
-		if !ok || len(ts.stat) == 0 {
-			delete(trimmedStacks, ts.hash)
+	if g.profKind != profileMemmove {
+		for _, ts := range trimmedStacks {
+			ok := ts.filterAndSortChains()
+			if !ok || len(ts.stat) == 0 {
+				delete(trimmedStacks, ts.hash)
+			}
 		}
 	}
 	if len(trimmedStacks) == 0 {
@@ -557,7 +574,7 @@ func (g *globalStat) findBestSolution(depth uint) (bool, error) {
 		if debug > 0 {
 			g.printTrimmedStack(s)
 		}
-		if err = s.findBest(); err != nil {
+		if err = s.findBest(g.profKind); err != nil {
 			return false, err
 		}
 		// No best candidate was found for this stack.
@@ -757,7 +774,10 @@ func (s *trimmedStack) calculateProfit(chains []globalChain, bestIdx int) (delta
 // 2. If tied, choose the candidate with the smallest deltaAllocs.
 //
 // In our case, candidate_8 is the best one.
-func (s *trimmedStack) findBest() error {
+func (s *trimmedStack) findBest(kind profileKind) error {
+	if kind == profileMemmove {
+		return s.findBestForMemmove()
+	}
 	totalChains := s.totalChains
 	if debugFindBest {
 		strs := make([]string, 0, len(s.frames))
@@ -856,5 +876,43 @@ func (s *trimmedStack) findBest() error {
 			len(s.frames), totalBestCand.startCap, totalBestCand.endCap, totalBestCand.deltaAllocs, totalBestCand.deltaElems)
 	}
 	s.bestCand = totalBestCand
+	return nil
+}
+
+func (s *trimmedStack) findBestForMemmove() error {
+	totalChains := s.totalChains
+	if debugFindBest {
+		strs := make([]string, 0, len(s.frames))
+		for _, fr := range s.frames {
+			strs = append(strs, fr.str)
+		}
+		printDebug("FIND BEST: check stack %d (num=%d, chains=%d) [%s]\n", s.hash, s.num, totalChains, strings.Join(strs, "|"))
+	}
+	type pair struct {
+		size uintptr
+		freq int
+	}
+	list := make([]pair, 0, len(s.lengths))
+	for ln, num := range s.lengths {
+		list = append(list, pair{ln, num})
+	}
+	slices.SortFunc(list, func(x, y pair) int {
+		if y.freq != x.freq {
+			return y.freq - x.freq
+		}
+		if y.size > x.size {
+			return 1
+		}
+		return -1
+	})
+	if debugFindBest {
+		printDebug("Rating (size -> freq):\n")
+		for _, p := range list {
+			printDebug("%d -> %d\n", p.size, p.freq)
+		}
+		printDebug("FOUND BEST CHAIN (depth=%d): length=%d (freq=%d)\n",
+			len(s.frames), list[0].size, list[0].freq)
+	}
+	s.bestCand = candidateInfo{valid: true, startCap: 0, endCap: int(list[0].size)}
 	return nil
 }
