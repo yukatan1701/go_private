@@ -70,6 +70,7 @@ func ProcessExtraMapTrace(trc io.Reader, traceListFile, typesFile string) error 
 		globalStacks: make(map[stackHash]*globalStack),
 		globalFrames: make(map[frameHash]*globalFrame),
 		types:        types,
+		profKind:     profileMap,
 	}
 	mapEvents := 0
 	for _, rr := range readers {
@@ -153,7 +154,7 @@ func ProcessExtraMapTrace(trc io.Reader, traceListFile, typesFile string) error 
 			fmt.Fprintf(os.Stderr, "extra slice profile: found %d map events but not enough data to compute a profile\n", mapEvents)
 		}
 		// Not enough stacks after filtering; emit an empty profile.
-		err := emitEmptyProfile(out, profileMap)
+		err := gs.emitEmptyProfile(out)
 		return err
 	}
 	for i := uint(0); i <= maxStackDepth; i++ {
@@ -175,6 +176,6 @@ func ProcessExtraMapTrace(trc io.Reader, traceListFile, typesFile string) error 
 	if err != nil {
 		return err
 	}
-	err = gs.emitProfile(out, profileMap)
+	err = gs.emitProfile(out)
 	return err
 }

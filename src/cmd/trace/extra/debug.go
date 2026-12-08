@@ -177,6 +177,17 @@ func (g *globalStat) printGenerationStat(gen *generation) {
 				printDebug("\t%v -> %d\n", kind, kinds[kind])
 			}
 		}
+		if len(st.newCaps) > 0 {
+			printDebug("Memmove length info:\n")
+			length := make([]int, 0, len(st.newCaps))
+			for ln := range st.newCaps {
+				length = append(length, ln)
+			}
+			slices.Sort(length)
+			for _, ln := range length {
+				printDebug("\t%d -> %d\n", ln, st.newCaps[ln])
+			}
+		}
 	}
 }
 
@@ -240,6 +251,17 @@ func (g *globalStat) printGlobalStat() {
 				printDebug("\tkeys: %d\n", len(info.keys))
 				printDebug("\tmax capacity: %d\n", info.capacities)
 				printDebug("\tlengths: %+v\n", info.lengths)*/
+			}
+		}
+		if len(gs.newCaps) > 0 {
+			printDebug("Memmove length info:\n")
+			length := make([]int, 0, len(gs.newCaps))
+			for ln := range gs.newCaps {
+				length = append(length, ln)
+			}
+			slices.Sort(length)
+			for _, ln := range length {
+				printDebug("\t%d -> %d\n", ln, gs.newCaps[ln])
 			}
 		}
 	}

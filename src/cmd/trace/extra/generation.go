@@ -55,6 +55,7 @@ type stack struct {
 	chains       []chain
 	maps         map[uint64]*mapInfo
 	intermediate bool
+	//lengths      map[uintptr]int
 }
 
 type chainInfo struct {
@@ -127,6 +128,7 @@ func newStack(id uint64) *stack {
 		newCaps: make(map[int]int),
 		chains:  make([]chain, 0),
 		maps:    make(map[uint64]*mapInfo),
+		//lengths: make(map[uintptr]int),
 	}
 }
 
@@ -399,5 +401,27 @@ func (gen *generation) readNewMap(ev *raw.Event) error {
 	gen.mapAllocStacks[stack] = struct{}{}
 	stack.maps[id] = info
 	//stack.newCaps[int(capacity)]++
+	return nil
+}
+
+func (gen *generation) readMemmove(ev *raw.Event) error {
+	if ev.Ev != tracev2.EvMemmove {
+		return fmt.Errorf("%s: invalid event: got %d, want %d", parsingErrPrefix, ev.Ev, tracev2.EvMemmove)
+	}
+	// Args: dt (skipped), length, stackId
+	spec := ev.Version.Specs()[ev.Ev]
+	argNum := len(spec.Args)
+	if len(ev.Args) != argNum {
+		return fmt.Errorf("%s: invalid number of args: got %d, want %d", parsingErrPrefix, len(ev.Args), argNum)
+	}
+	length := uintptr(ev.Args[1])
+	stackId := ev.Args[2]
+	if _, ok := gen.stacks[stackId]; !ok {
+		gen.stacks[stackId] = newStack(stackId)
+	}
+	stack := gen.stacks[stackId]
+	stack.num++
+	//stack.lengths[length]++
+	stack.newCaps[int(length)]++
 	return nil
 }

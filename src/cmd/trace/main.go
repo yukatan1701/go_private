@@ -147,6 +147,8 @@ func main() {
 			logAndDie(extra.ProcessExtraTrace(tracef, *traceListFile))
 		case "map":
 			logAndDie(extra.ProcessExtraMapTrace(tracef, *traceListFile, *typesJSON))
+		case "memmove":
+			logAndDie(extra.ProcessExtraMemmoveTrace(tracef, *traceListFile))
 		default:
 			logAndDie(fmt.Errorf("invalid -profextra mode %q; want \"slice\" or \"map\"", *profExtra))
 		}

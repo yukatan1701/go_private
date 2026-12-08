@@ -113,6 +113,7 @@ func ProcessExtraTrace(trc io.Reader, traceListFile string) error {
 		hashToString: make(map[stringHash]string),
 		globalStacks: make(map[stackHash]*globalStack),
 		globalFrames: make(map[frameHash]*globalFrame),
+		profKind:     profileSlice,
 	}
 	growsliceEvents := 0
 	for _, rr := range readers {
@@ -186,7 +187,7 @@ func ProcessExtraTrace(trc io.Reader, traceListFile string) error {
 			fmt.Fprintf(os.Stderr, "extra slice profile: found %d growslice events but not enough data to compute a profile\n", growsliceEvents)
 		}
 		// Not enough stacks after filtering; emit an empty profile.
-		err := emitEmptyProfile(out, profileSlice)
+		err := gs.emitEmptyProfile(out)
 		return err
 	}
 	for i := uint(0); i <= maxStackDepth; i++ {
@@ -208,6 +209,6 @@ func ProcessExtraTrace(trc io.Reader, traceListFile string) error {
 	if err != nil {
 		return err
 	}
-	err = gs.emitProfile(out, profileSlice)
+	err = gs.emitProfile(out)
 	return err
 }
