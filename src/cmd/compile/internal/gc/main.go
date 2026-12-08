@@ -264,6 +264,13 @@ func Main(archInit func(*ssagen.ArchInfo)) {
 			log.Fatalf("%s: %v", base.Flag.MapProfile, err)
 		}
 	}
+	if base.Flag.MemmoveProfile != "" {
+		var err error
+		ssacompile.MemmoveProfile, err = pgoir.NewSliceProfile(base.Flag.MemmoveProfile, pgoir.ExtraProfileMemmove)
+		if err != nil {
+			log.Fatalf("%s: %v", base.Flag.MemmoveProfile, err)
+		}
+	}
 
 	for _, fn := range typecheck.Target.Funcs {
 		if ir.MatchAstDump(fn, "start") {

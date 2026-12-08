@@ -131,6 +131,7 @@ type CmdFlags struct {
 	PgoProfile         string       "help:\"read profile or pre-process profile from `file`\""
 	SliceProfile       string       "help:\"read a slice profile from `file`\"" // TODO: file contents are not part of the compiler action ID, fix it.
 	MapProfile         string       "help:\"read a map profile from `file`\""   // TODO: file contents are not part of the compiler action ID, fix it.
+	MemmoveProfile     string       "help:\"read a memmove profile from `file`\""
 	ErrorURL           bool         "help:\"print explanatory URL with error message if applicable\""
 
 	// Configuration derived from flags; not a flag itself.
