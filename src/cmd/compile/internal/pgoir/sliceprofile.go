@@ -14,6 +14,7 @@ import (
 	"bufio"
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/ir"
+	"cmd/compile/internal/types"
 	"fmt"
 	"os"
 	"strconv"
@@ -164,6 +165,7 @@ type ExtraProfileKind uint8
 const (
 	ExtraProfileSlice ExtraProfileKind = iota
 	ExtraProfileMap
+	ExtraProfileMemmove
 )
 
 // NewSliceProfile loads a slice profile from profileFile. See the profile
@@ -171,12 +173,15 @@ const (
 func NewSliceProfile(profileFile string, kind ExtraProfileKind) (*SliceProfile, error) {
 	const wantSliceHdr = "EXTRA SLICE PROFILE V1\n"
 	const wantMapHdr = "EXTRA MAP PROFILE V1\n"
+	const wantMemmoveHdr = "EXTRA MEMMOVE PROFILE V1\n"
 	var wantHdr string
 	switch kind {
 	case ExtraProfileSlice:
 		wantHdr = wantSliceHdr
 	case ExtraProfileMap:
 		wantHdr = wantMapHdr
+	case ExtraProfileMemmove:
+		wantHdr = wantMemmoveHdr
 	default:
 		return nil, fmt.Errorf("unknown profile kind: %v", kind)
 	}
@@ -347,7 +352,13 @@ func NewSliceProfile(profileFile string, kind ExtraProfileKind) (*SliceProfile, 
 			if err != nil {
 				return nil, fmt.Errorf("slice profile is corrupted: %w", err)
 			}
-			prev.Stat.StartCap = startCap
+			if kind == ExtraProfileMemmove {
+				if predCap < 0 || (types.PtrSize == 4 && uint64(predCap) > 1<<32-1) {
+					return nil, fmt.Errorf("memmove profile has invalid predicted length %d", predCap)
+				}
+			} else {
+				prev.Stat.StartCap = startCap
+			}
 			prev.Stat.PredictedCap = predCap
 		}
 		sp.DepthTrees = append(sp.DepthTrees, tree)

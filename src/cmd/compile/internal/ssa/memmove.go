@@ -9,8 +9,207 @@ import (
 
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/ir"
+	"cmd/compile/internal/pgoir"
 	"cmd/compile/internal/types"
 )
+
+// MemmoveProfile is set before functions are compiled in parallel.
+var MemmoveProfile *pgoir.SliceProfile
+
+func specializeMemmove(f *Func) {
+	if MemmoveProfile == nil || len(MemmoveProfile.DepthTrees) == 0 || base.Flag.CompilingRuntime {
+		return
+	}
+
+	type site struct {
+		line uint
+		inl  int
+	}
+	type candidate struct {
+		move *Value
+		site site
+	}
+	counts := make(map[site]int)
+	results := make(map[*Value]*Value)
+	var candidates []candidate
+	for _, b := range f.Blocks {
+		for _, v := range b.Values {
+			if v.Op == OpSelectN && v.Type == types.TypeMem && memmoveCall(v.Args[0]) != nil {
+				results[v.Args[0]] = v
+			}
+			if memmoveCall(v) != nil {
+				pos := base.Ctxt.InnermostPos(v.Pos)
+				key := site{pos.RelLine(), pos.Base().InliningIndex()}
+				counts[key]++
+				candidates = append(candidates, candidate{v, key})
+			}
+		}
+	}
+	if len(candidates) == 0 {
+		return
+	}
+
+	fn := ir.LinkFuncName(f.fe.Func())
+	for _, candidate := range candidates {
+		move := candidate.move
+		result := results[move]
+		// The profile contains line numbers, so distinct calls on the
+		// same line within one inlining instance are ambiguous.
+		if counts[candidate.site] != 1 || move.Uses != 1 || result == nil || result.Block != move.Block {
+			continue
+		}
+		length, depth, ok := MemmoveProfile.MemmovePrediction(fn, move.Pos)
+		if !ok {
+			continue
+		}
+		call := memmoveCall(move)
+		var dst, src *Value
+		if call.ABIInfo().InRegistersUsed() == 3 {
+			dst, src = move.Args[0], move.Args[1]
+		}
+		// Use the same size and overlap checks as the constant memmove
+		// rules. Stack argument loads don't provide proof of disjointness.
+		if length != 0 && !IsInlinableMemmove(dst, src, int64(length), f.Config) {
+			if base.Debug.PGOMemmoveDebug > 0 {
+				f.Warnl(move.Pos, "skipping memmove specialization for length %d bytes in %s (profile depth %d): %s size or overlap constraints", length, fn, depth, f.Config.arch)
+			}
+			continue
+		}
+		specializeMemmoveCall(f, move, result, call, int64(length))
+		if base.Debug.PGOMemmoveDebug > 0 {
+			f.Warnl(move.Pos, "specialized memmove for length %d bytes in %s (profile depth %d)", length, fn, depth)
+		}
+	}
+}
+
+func specializeMemmoveCall(f *Func, move, result *Value, call *AuxCall, length int64) {
+	b := move.Block
+	pos := move.Pos.WithNotStmt()
+	hot := f.NewBlock(BlockPlain)
+	cold := f.NewBlock(BlockPlain)
+	join := f.NewBlock(b.Kind)
+	hot.Pos, cold.Pos, join.Pos = pos, pos, b.Pos
+	join.Aux, join.AuxInt, join.Likely = b.Aux, b.AuxInt, b.Likely
+	join.CopyControls(b)
+	for _, edge := range b.Succs {
+		join.Succs = append(join.Succs, edge)
+		edge.b.Preds[edge.i].b = join
+	}
+	b.Succs = b.Succs[:0]
+
+	// Move values that consume the call's memory result to the join.
+	// Phi arguments come from predecessors, even for a loop backedge.
+	after := map[*Value]bool{result: true}
+	var dependsOnResult func(*Value) bool
+	dependsOnResult = func(v *Value) bool {
+		if v.Block != b || v.Op == OpPhi {
+			return false
+		}
+		if depends, ok := after[v]; ok {
+			return depends
+		}
+		for _, arg := range v.Args {
+			if dependsOnResult(arg) {
+				after[v] = true
+				return true
+			}
+		}
+		after[v] = false
+		return false
+	}
+	for _, v := range b.Values {
+		dependsOnResult(v)
+	}
+	keep := b.Values[:0]
+	for _, v := range b.Values {
+		switch {
+		case v == move:
+			v.Block = cold
+			cold.Values = append(cold.Values, v)
+		case after[v]:
+			v.Block = join
+			join.Values = append(join.Values, v)
+		default:
+			keep = append(keep, v)
+		}
+	}
+	clear(b.Values[len(keep):])
+	b.Values = keep
+
+	firstNew := len(b.Values)
+	args, _ := memmoveArgs(f, b, move, call)
+	constOp, eqOp := OpConst64, OpEq64
+	constLength := length
+	if f.Config.PtrSize == 4 {
+		constOp, eqOp = OpConst32, OpEq32
+		constLength = int64(int32(length))
+	}
+	size := b.NewValue0I(pos, constOp, f.Config.Types.Uintptr, constLength)
+	equal := b.NewValue2(pos, eqOp, f.Config.Types.Bool, args[2], size)
+	b.Reset(BlockIf)
+	b.Pos = pos
+	b.SetControl(equal)
+	b.Likely = BranchLikely
+	b.AddEdgeTo(hot)
+	b.AddEdgeTo(cold)
+	hot.AddEdgeTo(join)
+	cold.AddEdgeTo(join)
+
+	mem := move.MemoryArg()
+	hotMem := mem
+	if length != 0 {
+		// Use the byte-aligned Move produced by the generic memmove rules.
+		hotMem = hot.NewValue3I(pos, OpMove, types.TypeMem, length, args[0], args[1], mem)
+		hotMem.Aux = types.Types[types.TUINT8]
+	}
+	coldMem := cold.NewValue1I(pos, OpSelectN, types.TypeMem, 0, move)
+	result.reset(OpPhi)
+	result.AddArgs(hotMem, coldMem)
+
+	lowerMemmoveValues(b, firstNew)
+	for f.Config.lowerBlock(b) {
+		lowerMemmoveValues(b, firstNew)
+	}
+	lowerMemmoveValues(hot, 0)
+}
+
+func memmoveCall(v *Value) *AuxCall {
+	if !v.Op.IsCall() || v.Op.IsTailCall() {
+		return nil
+	}
+	call, ok := v.Aux.(*AuxCall)
+	if !ok || call.Fn != ir.Syms.Memmove {
+		return nil
+	}
+	return call
+}
+
+// memmoveArgs retrieves the original arguments, including any ABI stack
+// arguments already stored in the outgoing argument area.
+func memmoveArgs(f *Func, b *Block, move *Value, call *AuxCall) (args, slots [3]*Value) {
+	mem := move.MemoryArg()
+	pos := move.Pos.WithNotStmt()
+	regArg := 0
+	for i := range args {
+		if len(call.RegsOfArg(int64(i))) != 0 {
+			args[i] = move.Args[regArg]
+			regArg++
+			continue
+		}
+		sp, _ := f.spSb()
+		t := call.TypeOfArg(int64(i))
+		slots[i] = b.NewValue1I(pos, OpOffPtr, t.PtrTo(), call.OffsetOfArg(int64(i)), sp)
+		args[i] = b.NewValue2(pos, OpLoad, t, slots[i], mem)
+	}
+	return args, slots
+}
+
+func lowerMemmoveValues(b *Block, first int) {
+	for i := first; i < len(b.Values); i++ {
+		for b.Func.Config.lowerValue(b.Values[i]) {
+		}
+	}
+}
 
 func instrumentMemmove(f *Func) {
 	if base.Debug.InstrMemmove != 1 || base.Ctxt.Pkgpath == "runtime" || base.Flag.CompilingRuntime || f.NoSplit {
@@ -21,11 +220,8 @@ func instrumentMemmove(f *Func) {
 	var traceCall *AuxCall
 	for _, b := range f.Blocks {
 		for _, move := range b.Values {
-			if !move.Op.IsCall() || move.Op.IsTailCall() {
-				continue
-			}
-			call, ok := move.Aux.(*AuxCall)
-			if !ok || call.Fn != ir.Syms.Memmove {
+			call := memmoveCall(move)
+			if call == nil {
 				continue
 			}
 			pos := move.Pos.WithNotStmt()
@@ -42,19 +238,7 @@ func instrumentMemmove(f *Func) {
 			firstNew := len(b.Values)
 			// A trace call can overwrite the outgoing argument area. Load any
 			// stack arguments before tracing and restore them before the move.
-			var args, slots [3]*Value
-			regArg := 0
-			for i := range args {
-				if len(call.RegsOfArg(int64(i))) != 0 {
-					args[i] = move.Args[regArg]
-					regArg++
-					continue
-				}
-				sp, _ := f.spSb()
-				t := call.TypeOfArg(int64(i))
-				slots[i] = b.NewValue1I(pos, OpOffPtr, t.PtrTo(), call.OffsetOfArg(int64(i)), sp)
-				args[i] = b.NewValue2(pos, OpLoad, t, slots[i], mem)
-			}
+			args, slots := memmoveArgs(f, b, move, call)
 
 			trace := b.NewValue0A(pos, move.Op, types.TypeResultMem, traceCall)
 			trace.AuxInt = traceCall.ArgWidth()
@@ -77,10 +261,7 @@ func instrumentMemmove(f *Func) {
 
 			// Lower just the new values. The existing memmove has already
 			// gone through every rewrite that could replace it.
-			for i := firstNew; i < len(b.Values); i++ {
-				for f.Config.lowerValue(b.Values[i]) {
-				}
-			}
+			lowerMemmoveValues(b, firstNew)
 		}
 	}
 }

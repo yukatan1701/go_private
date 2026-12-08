@@ -336,6 +336,22 @@ func (b *Builder) buildActionID(a *Action) cache.ActionID {
 		base.Fatalf("buildActionID: unknown build toolchain %q", cfg.BuildToolchainName)
 	case "gc":
 		fmt.Fprintf(h, "compile %s %q %q\n", b.toolID("compile"), forcedGcflags, p.Internal.Gcflags)
+		var memmoveProfile string
+		for _, flags := range [][]string{forcedGcflags, p.Internal.Gcflags} {
+			for i := 0; i < len(flags); i++ {
+				flag := strings.TrimPrefix(flags[i], "-")
+				flag = strings.TrimPrefix(flag, "-")
+				if filename, ok := strings.CutPrefix(flag, "memmoveprofile="); ok {
+					memmoveProfile = filename
+				} else if flag == "memmoveprofile" && i+1 < len(flags) {
+					i++
+					memmoveProfile = flags[i]
+				}
+			}
+		}
+		if memmoveProfile != "" {
+			fmt.Fprintf(h, "memmoveprofile %s\n", b.fileHash(mkAbs(base.Cwd(), memmoveProfile)))
+		}
 		if len(p.SFiles) > 0 {
 			fmt.Fprintf(h, "asm %q %q %q\n", b.toolID("asm"), forcedAsmflags, p.Internal.Asmflags)
 		}

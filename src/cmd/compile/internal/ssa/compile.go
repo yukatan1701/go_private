@@ -488,6 +488,7 @@ var passes = [...]pass{
 	{name: "lower", fn: lower, required: true},
 	{name: "addressing modes", fn: addressingModes, required: false},
 	{name: "late lower", fn: lateLower, required: true},
+	{name: "specialize memmove", fn: specializeMemmove},
 	{name: "instrument memmove", fn: instrumentMemmove, required: true},
 	{name: "lowered deadcode for cse", fn: deadcode}, // deadcode immediately before CSE avoids CSE making dead values live again
 	{name: "lowered cse", fn: cse},
@@ -565,6 +566,8 @@ var passOrder = [...]constraint{
 	{"lower", "late lower"},
 	// Instrument only surviving calls, then check the new lowered values.
 	{"late lower", "instrument memmove"},
+	{"late lower", "specialize memmove"},
+	{"specialize memmove", "instrument memmove"},
 	{"instrument memmove", "checkLower"},
 	// late lower may generate some values that need to be CSEed.
 	{"late lower", "lowered cse"},

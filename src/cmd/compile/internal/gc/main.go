@@ -252,6 +252,13 @@ func Main(archInit func(*ssagen.ArchInfo)) {
 			log.Fatalf("%s: %v", base.Flag.MapProfile, err)
 		}
 	}
+	if base.Flag.MemmoveProfile != "" {
+		var err error
+		ssa.MemmoveProfile, err = pgoir.NewSliceProfile(base.Flag.MemmoveProfile, pgoir.ExtraProfileMemmove)
+		if err != nil {
+			log.Fatalf("%s: %v", base.Flag.MemmoveProfile, err)
+		}
+	}
 
 	// Interleaved devirtualization and inlining.
 	base.Timer.Start("fe", "devirtualize-and-inline")
