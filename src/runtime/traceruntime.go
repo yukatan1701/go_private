@@ -636,12 +636,17 @@ func (tl traceLocker) Growslice(oldPtr, newPtr uintptr, oldCap, newCap int) {
 // traceMemmove is called by compiler-inserted instrumentation.
 //
 //go:noinline
+//go:nosplit
 func traceMemmove(length uintptr) {
 	if !traceMemmoveEnabled() {
 		return
 	}
 	gp := getg()
-	if gp != gp.m.curg || gp.m.trace.writing.Load() {
+	mp := gp.m
+	// Runtime callers can be on a system stack or in a critical section
+	// where tracing may reenter the tracer or grow the stack.
+	if gp != mp.curg || gp.throwsplit || mp.p == 0 || mp.trace.writing.Load() ||
+		!canPreemptM(mp) || readgstatus(gp) != _Grunning {
 		return
 	}
 	tl := traceAcquire()
