@@ -154,9 +154,15 @@ func (g *globalStat) printGenerationStat(gen *generation) {
 			caps := make(map[uint64]uint64)
 			kinds := make(map[traceMapAssignKind]uint64)
 			//keys := make(map[])
+			writeStacks := make(map[*stack]bool)
 			for _, info := range st.maps {
 				caps[info.endCap]++
 				kinds[info.kind]++
+				for ws, isGrow := range info.extra.writeStacks {
+					isgrow := writeStacks[ws]
+					writeStacks[ws] = isgrow || isGrow
+				}
+				//printDebug("%v\n", info.extra.writeStacks)
 			}
 			capsSorted := make([]uint64, 0, len(caps))
 			for cap := range caps {
@@ -177,6 +183,7 @@ func (g *globalStat) printGenerationStat(gen *generation) {
 			for _, kind := range kindsSorted {
 				printDebug("\t%v -> %d\n", kind, kinds[kind])
 			}
+			printDebug("Write stacks: %v\n", writeStacks)
 		}
 	}
 }
@@ -242,6 +249,11 @@ func (g *globalStat) printGlobalStat() {
 				printDebug("\tmax capacity: %d\n", info.capacities)
 				printDebug("\tlengths: %+v\n", info.lengths)*/
 			}
+			printDebug("Write callsites:\n")
+			for ws, isGrow := range gs.extra.writeStacks {
+				printDebug("\t%s (isGrow=%v)\n", ws, isGrow)
+			}
+			printDebug("Max length=%d\n", gs.extra.maxLength)
 		}
 	}
 	printDebug(separator)

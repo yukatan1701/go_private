@@ -46,6 +46,11 @@ import (
 // two frames and find the best solution for the resulting length-2 trimmed
 // stacks, and so on. This supports context-sensitive decisions and inlining.
 
+type globalExtra struct {
+	writeStacks map[string]bool
+	maxLength   uint64
+}
+
 type globalStack struct {
 	hash    stackHash
 	frames  []*globalFrame
@@ -54,6 +59,7 @@ type globalStack struct {
 	newCaps map[int]int // number of times each new capacity appeared across all chains
 	// typehash -> info
 	maps  map[typeHash]map[globalChain]*allocInfo
+	extra globalExtra
 	hints map[uint64]uint64
 }
 
@@ -334,6 +340,9 @@ func (g *globalStat) addToGlobalStacks(gen *generation, st *stack) (*globalStack
 		newCaps: st.newCaps,
 		chains:  gchains,
 		maps:    make(map[typeHash]map[globalChain]*allocInfo),
+		extra: globalExtra{
+			writeStacks: make(map[string]bool),
+		},
 	}
 	if _, ok := gen.mapAllocStacks[st]; ok {
 		mergeMaps(st, gs)
@@ -354,6 +363,25 @@ func (g *globalStat) addGeneration(gen *generation) error {
 			continue
 		}
 		st.hash = gs.hash
+	}
+	for _, st := range gen.stacks {
+		for _, info := range st.maps {
+			if info.allocStack == nil {
+				continue
+			}
+			gsAlloc, ok := g.globalStacks[info.allocStack.hash]
+			if !ok {
+				continue
+			}
+			for ws, isGrow := range info.extra.writeStacks {
+				if gs, ok := g.globalStacks[ws.hash]; ok {
+					topFrame := gs.frames[0].str
+					isgrw := gs.extra.writeStacks[topFrame]
+					gsAlloc.extra.writeStacks[topFrame] = isGrow || isgrw
+					gsAlloc.extra.maxLength = max(gsAlloc.extra.maxLength, info.length)
+				}
+			}
+		}
 	}
 	return nil
 }
