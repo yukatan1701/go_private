@@ -217,7 +217,15 @@ func lowerMemmoveValues(b *Block, first int) {
 }
 
 func instrumentMemmove(f *Func) {
-	if base.Debug.InstrMemmove != 1 || base.Ctxt.Pkgpath == "runtime" || base.Flag.CompilingRuntime || f.NoSplit {
+	mode := base.Debug.InstrMemmove
+	if (mode != 1 && mode != 2) || f.NoSplit {
+		return
+	}
+	if base.Ctxt.Pkgpath == "runtime" {
+		if mode != 2 {
+			return
+		}
+	} else if base.Flag.CompilingRuntime {
 		return
 	}
 
@@ -230,7 +238,7 @@ func instrumentMemmove(f *Func) {
 				continue
 			}
 			pos := move.Pos.WithNotStmt()
-			if inl := base.Ctxt.InnermostPos(pos).Base().InliningIndex(); inl >= 0 &&
+			if inl := base.Ctxt.InnermostPos(pos).Base().InliningIndex(); mode == 1 && inl >= 0 &&
 				strings.HasPrefix(base.Ctxt.InlTree.InlinedFunction(inl).Name, "runtime.") {
 				continue
 			}
