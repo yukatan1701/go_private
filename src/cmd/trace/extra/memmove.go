@@ -157,3 +157,47 @@ func ProcessExtraMemmoveTrace(trc io.Reader, traceListFile string) error {
 	err = gs.emitProfile(out)
 	return err
 }
+
+// comparison cost
+const (
+	copy0      = 1
+	copy16     = 1
+	copy7      = 1
+	copy3      = 1
+	copy1      = 1
+	copy32_128 = 1
+	copy_long  = 1
+	copy128    = 1
+	copy96     = 1
+)
+
+func memmoveCallCostArm64(size uintptr) int {
+	const minCallCost = 2 // call itself and return
+	cost := minCallCost + copy0
+	switch {
+	case size == 0:
+		cost += copy0
+	case size == 1:
+		cost += copy16 + copy7 + copy3 + copy1
+	case size >= 2 && size <= 3:
+		cost += copy16 + copy7 + copy3 + copy1
+	case size >= 4 && size <= 7:
+		cost += copy16 + copy7 + copy3
+	case size >= 8 && size <= 16:
+		cost += copy16 + copy7
+	case size >= 17 && size <= 32:
+		cost += copy16 + copy_long + copy32_128
+	case size > 32 && size <= 64: // HERE
+		cost += copy16 + copy_long + copy32_128 + copy128
+	case size >= 65 && size < 96:
+		cost += copy16 + copy_long + copy32_128 + copy128 + copy96
+	case size >= 96 && size <= 128:
+		cost += copy16 + copy_long + copy32_128 + copy128 + copy96
+	case size > 128:
+		extra := int((size + 63) / 64)
+		cost += copy16 + extra
+	default:
+		//unreachable
+	}
+	return cost
+}
