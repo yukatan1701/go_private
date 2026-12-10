@@ -884,12 +884,15 @@ func (s *trimmedStack) findBestForMemmove() error {
 		printDebug("FIND BEST: check stack %d (num=%d, chains=%d) [%s]\n", s.hash, s.num, totalChains, strings.Join(strs, "|"))
 	}
 	type pair struct {
-		size uintptr
-		freq int
+		size      uintptr
+		freq      int
+		callCost  int
+		totalCost uint64
 	}
 	list := make([]pair, 0, len(s.lengths))
 	for ln, num := range s.lengths {
-		list = append(list, pair{ln, num})
+		callCost := memmoveCallCostArm64(ln)
+		list = append(list, pair{ln, num, callCost, 0})
 	}
 	slices.SortFunc(list, func(x, y pair) int {
 		if y.freq != x.freq {
@@ -900,14 +903,55 @@ func (s *trimmedStack) findBestForMemmove() error {
 		}
 		return -1
 	})
-	if debugFindBest {
-		printDebug("Rating (size -> freq):\n")
-		for _, p := range list {
-			printDebug("%d -> %d\n", p.size, p.freq)
+
+	minTotalCost := ^uint64(0)
+	minTotalCostIdx := -1
+	basicCost := 0
+	for i := 0; i < len(list); i++ {
+		basicCost += list[i].callCost * list[i].freq
+		const lengthCheckCost = 1
+		costOthers := 0
+		for j := 0; j < len(list); j++ {
+			if i == j {
+				continue
+			}
+			pj := list[j]
+			costOthers += (lengthCheckCost + pj.callCost) * pj.freq
 		}
-		printDebug("FOUND BEST CHAIN (depth=%d): length=%d (freq=%d)\n",
-			len(s.frames), list[0].size, list[0].freq)
+		costSelf := lengthCheckCost * list[i].freq
+		totalCost := uint64(costOthers + costSelf)
+		list[i].totalCost = totalCost
+		if totalCost < minTotalCost {
+			minTotalCost = totalCost
+			minTotalCostIdx = i
+		}
 	}
-	s.bestCand = candidateInfo{valid: true, startCap: 0, endCap: int(list[0].size)}
+	if debugFindBest {
+		printDebug("Rating (size -> freq), basic_cost=%d:\n", basicCost)
+		for _, p := range list {
+			printDebug("%d -> %d (one_call_cost=%d, total_cost=%d)\n", p.size, p.freq, p.callCost, p.totalCost)
+		}
+	}
+	best := list[minTotalCostIdx]
+	validBest := true
+	if best.totalCost > uint64(basicCost) {
+		validBest = false
+	}
+	if debugFindBest {
+		if validBest {
+			printDebug("FOUND BEST CHAIN (depth=%d): length=%d (freq=%d)\n",
+				len(s.frames), best.size, best.freq)
+		} else {
+			printDebug("COULDN'T FIND BEST CHAIN\n")
+		}
+	}
+	if !validBest {
+		return nil
+	}
+
+	/*printDebug("FOUND BEST CHAIN (depth=%d): length=%d (freq=%d)\n",
+	len(s.frames), list[0].size, list[0].freq)*/
+
+	s.bestCand = candidateInfo{valid: true, startCap: 0, endCap: int(best.size)}
 	return nil
 }
