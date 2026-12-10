@@ -887,7 +887,7 @@ func (s *trimmedStack) findBestForMemmove() error {
 		size      uintptr
 		freq      int
 		callCost  int
-		totalCost uint64
+		totalCost int
 	}
 	list := make([]pair, 0, len(s.lengths))
 	for ln, num := range s.lengths {
@@ -904,8 +904,6 @@ func (s *trimmedStack) findBestForMemmove() error {
 		return -1
 	})
 
-	minTotalCost := ^uint64(0)
-	minTotalCostIdx := -1
 	basicCost := 0
 	for i := 0; i < len(list); i++ {
 		basicCost += list[i].callCost * list[i].freq
@@ -919,39 +917,56 @@ func (s *trimmedStack) findBestForMemmove() error {
 			costOthers += (lengthCheckCost + pj.callCost) * pj.freq
 		}
 		costSelf := lengthCheckCost * list[i].freq
-		totalCost := uint64(costOthers + costSelf)
+		totalCost := costOthers + costSelf
 		list[i].totalCost = totalCost
-		if totalCost < minTotalCost {
-			minTotalCost = totalCost
-			minTotalCostIdx = i
-		}
 	}
+	validCosts := make([]pair, 0)
+	for _, p := range list {
+		if p.totalCost >= basicCost {
+			continue
+		}
+		validCosts = append(validCosts, p)
+	}
+	slices.SortFunc(validCosts, func(x, y pair) int {
+		return x.totalCost - y.totalCost
+	})
+
 	if debugFindBest {
 		printDebug("Rating (size -> freq), basic_cost=%d:\n", basicCost)
 		for _, p := range list {
 			printDebug("%d -> %d (one_call_cost=%d, total_cost=%d)\n", p.size, p.freq, p.callCost, p.totalCost)
 		}
 	}
-	best := list[minTotalCostIdx]
-	validBest := true
-	if best.totalCost > uint64(basicCost) {
-		validBest = false
-	}
-	if debugFindBest {
-		if validBest {
-			printDebug("FOUND BEST CHAIN (depth=%d): length=%d (freq=%d)\n",
-				len(s.frames), best.size, best.freq)
-		} else {
-			printDebug("COULDN'T FIND BEST CHAIN\n")
+	if len(validCosts) == 0 {
+		if debugFindBest {
+			printDebug("COULDN'T FIND BEST LENGTH\n")
 		}
-	}
-	if !validBest {
 		return nil
 	}
-
-	/*printDebug("FOUND BEST CHAIN (depth=%d): length=%d (freq=%d)\n",
-	len(s.frames), list[0].size, list[0].freq)*/
-
+	if len(validCosts) == 1 {
+		best := validCosts[0]
+		s.bestCand = candidateInfo{valid: true, startCap: 0, endCap: int(best.size)}
+		if debugFindBest {
+			printDebug("FOUND BEST LENGTH (depth=%d): length=%d (freq=%d)\n",
+				len(s.frames), best.size, best.freq)
+		}
+		return nil
+	}
+	best0 := validCosts[0]
+	best1 := validCosts[1]
+	ratio := float64(best0.totalCost) / float64(best1.totalCost)
+	const maxRatio = 0.8
+	if ratio > maxRatio {
+		if debugFindBest {
+			printDebug("COULDN'T FIND BEST LENGTH: ratio=%.2f is too high (max=%.2f)\n", ratio, maxRatio)
+		}
+		return nil
+	}
+	best := best0
+	if debugFindBest {
+		printDebug("FOUND BEST LENGTH (depth=%d): length=%d (freq=%d)\n",
+			len(s.frames), best.size, best.freq)
+	}
 	s.bestCand = candidateInfo{valid: true, startCap: 0, endCap: int(best.size)}
 	return nil
 }

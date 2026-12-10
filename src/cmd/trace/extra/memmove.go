@@ -169,7 +169,7 @@ func memmoveCallCostArm64(size uintptr) int {
 	cost := minCallCost + copy0
 	switch {
 	case size == 0:
-		cost += copy0
+		// already included in cost
 	case size == 1:
 		cost += copy16 + copy7 + copy3 + copy1
 	case size >= 2 && size <= 3:
