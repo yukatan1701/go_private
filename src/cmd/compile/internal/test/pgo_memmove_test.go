@@ -48,8 +48,8 @@ func fixed(dst, src *[8]byte) {
 	copy(dst[:], src[:])
 }
 func main() {
-	for _, n := range []int{0, 4, 6, 8, 31} {
-		var buf [64]byte
+	for _, n := range []int{0, 4, 6, 8, 21, 31, 97, 257} {
+		var buf [300]byte
 		for i := range buf { buf[i] = byte(i) }
 		if left(buf[:], n) != n { panic("left length") }
 		for i := 0; i < n; i++ {
@@ -93,10 +93,26 @@ func main() {
 2 0 3 1 7 999 %d
 2 0 3 2 11 999 4
 `
-	for _, predicted := range []int{8, 6, 0} {
+	rangedLength, rangedCall := 257, ""
+	switch {
+	case runtime.GOARCH == "amd64" && runtime.GOOS != "plan9":
+		rangedLength, rangedCall = 21, "call runtime.memmove_17_32"
+	case runtime.GOARCH == "arm64":
+		rangedLength, rangedCall = 97, "call runtime.memmove_97_128"
+	}
+	for _, prediction := range []struct {
+		length int
+		action string
+	}{
+		{8, "inline move"},
+		{6, "inline move"},
+		{0, "zero-length bypass"},
+		{rangedLength, rangedCall},
+		{257, ""},
+	} {
 		// Keep the build command identical to test that changing the profile
 		// contents invalidates the package's cached compilation.
-		if err := os.WriteFile(filepath.Join(dir, "memmove.prof"), fmt.Appendf(nil, profile, predicted), 0666); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "memmove.prof"), fmt.Appendf(nil, profile, prediction.length), 0666); err != nil {
 			t.Fatal(err)
 		}
 		exe := filepath.Join(dir, "test.exe")
@@ -107,8 +123,12 @@ func main() {
 		if err != nil {
 			t.Fatalf("build failed: %v\n%s", err, out)
 		}
+		left := fmt.Sprintf("specialized memmove for length %d bytes in main.left (profile depth 1): %s", prediction.length, prediction.action)
+		if prediction.action == "" {
+			left = fmt.Sprintf("skipping memmove specialization for length %d bytes in main.left (profile depth 1)", prediction.length)
+		}
 		for _, want := range []string{
-			fmt.Sprintf("specialized memmove for length %d bytes in main.left (profile depth 1)", predicted),
+			left,
 			"specialized memmove for length 4 bytes in main.right (profile depth 1)",
 			"specialized memmove for length 4 bytes in main.shallow (profile depth 0)",
 		} {

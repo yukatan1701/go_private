@@ -5,12 +5,15 @@
 package ssa
 
 import (
+	"fmt"
+	"internal/buildcfg"
 	"strings"
 
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/ir"
 	"cmd/compile/internal/pgoir"
 	"cmd/compile/internal/types"
+	"cmd/internal/obj"
 )
 
 // MemmoveProfile is set before functions are compiled in parallel.
@@ -69,20 +72,52 @@ func specializeMemmove(f *Func) {
 		}
 		// Use the same size and overlap checks as the constant memmove
 		// rules. Stack argument loads don't provide proof of disjointness.
-		if length != 0 && !IsInlinableMemmove(dst, src, int64(length), f.Config) {
-			if base.Debug.PGOMemmoveDebug > 0 {
-				f.Warnl(move.Pos, "skipping memmove specialization for length %d bytes in %s (profile depth %d): %s size or overlap constraints", length, fn, depth, f.Config.arch)
+		action := "inline move"
+		var target string
+		if length == 0 {
+			action = "zero-length bypass"
+		} else if !IsInlinableMemmove(dst, src, int64(length), f.Config) {
+			target = specializedMemmoveName(f.Config.arch, length)
+			if target == "" {
+				if base.Debug.PGOMemmoveDebug > 0 {
+					f.Warnl(move.Pos, "skipping memmove specialization for length %d bytes in %s (profile depth %d): cannot inline and no %s runtime entry point", length, fn, depth, f.Config.arch)
+				}
+				continue
 			}
-			continue
+			action = "call runtime." + target
 		}
-		specializeMemmoveCall(f, move, result, call, int64(length))
+		specializeMemmoveCall(f, move, result, call, int64(length), target)
 		if base.Debug.PGOMemmoveDebug > 0 {
-			f.Warnl(move.Pos, "specialized memmove for length %d bytes in %s (profile depth %d)", length, fn, depth)
+			f.Warnl(move.Pos, "specialized memmove for length %d bytes in %s (profile depth %d): %s", length, fn, depth, action)
 		}
 	}
 }
 
-func specializeMemmoveCall(f *Func, move, result *Value, call *AuxCall, length int64) {
+// specializedMemmoveName matches the ranges in runtime's specialized memmove assembly.
+func specializedMemmoveName(arch string, length int) string {
+	var limits []int
+	switch arch {
+	case "amd64":
+		if buildcfg.GOOS != "plan9" {
+			limits = []int{2, 3, 4, 7, 8, 16, 32, 64, 128, 256}
+		}
+	case "arm64":
+		limits = []int{1, 3, 7, 16, 32, 64, 96, 128}
+	}
+	min := 1
+	for _, max := range limits {
+		if length >= min && length <= max {
+			if min == max {
+				return fmt.Sprintf("memmove_%d", min)
+			}
+			return fmt.Sprintf("memmove_%d_%d", min, max)
+		}
+		min = max + 1
+	}
+	return ""
+}
+
+func specializeMemmoveCall(f *Func, move, result *Value, call *AuxCall, length int64, target string) {
 	b := move.Block
 	pos := move.Pos.WithNotStmt()
 	cold := f.NewBlock(BlockPlain)
@@ -159,9 +194,18 @@ func specializeMemmoveCall(f *Func, move, result *Value, call *AuxCall, length i
 		hot.Pos = pos
 		b.AddEdgeTo(hot)
 		hot.AddEdgeTo(join)
-		// Use the byte-aligned Move produced by the generic memmove rules.
-		hotMem = hot.NewValue3I(pos, OpMove, types.TypeMem, length, args[0], args[1], mem)
-		hotMem.Aux = types.Types[types.TUINT8]
+		if target != "" {
+			// The range entry point uses the same ABI and arguments as memmove.
+			aux := StaticAuxCall(base.PkgLinksym("runtime", target, obj.ABIInternal), call.ABIInfo())
+			hotCall := hot.NewValue0A(pos, move.Op, move.Type, aux)
+			hotCall.AuxInt = move.AuxInt
+			hotCall.AddArgs(move.Args...)
+			hotMem = hot.NewValue1I(pos, OpSelectN, types.TypeMem, 0, hotCall)
+		} else {
+			// Use the byte-aligned Move produced by the generic memmove rules.
+			hotMem = hot.NewValue3I(pos, OpMove, types.TypeMem, length, args[0], args[1], mem)
+			hotMem.Aux = types.Types[types.TUINT8]
+		}
 	}
 	b.AddEdgeTo(cold)
 	cold.AddEdgeTo(join)
