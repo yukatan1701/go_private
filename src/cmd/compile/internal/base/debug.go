@@ -27,6 +27,7 @@ type DebugFlags struct {
 	InlScoreAdj           string `help:"set inliner score adjustments (ex: -d=inlscoreadj=panicPathAdj:10/passConstToNestedIfAdj:-90)"`
 	InlBudgetSlack        int    `help:"amount to expand the initial inline budget when new inliner enabled. Defaults to 80 if option not set." concurrent:"ok"`
 	InstrMemmove          int    `help:"trace memmove calls that survive SSA lowering (1 enables, 2 includes runtime)" concurrent:"ok"`
+	SpecialMemmove        int    `help:"control profile-guided calls to specialized memmove routines (0 enables, 1 disables)" concurrent:"ok"`
 	DumpPtrs              int    `help:"show Node pointers values in dump output"`
 	DwarfInl              int    `help:"print information about DWARF inlined function creation"`
 	EscapeMutationsCalls  int    `help:"print extra escape analysis diagnostics about mutations and calls" concurrent:"ok"`

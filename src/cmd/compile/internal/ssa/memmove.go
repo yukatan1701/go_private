@@ -77,10 +77,16 @@ func specializeMemmove(f *Func) {
 		if length == 0 {
 			action = "zero-length bypass"
 		} else if !IsInlinableMemmove(dst, src, int64(length), f.Config) {
-			target = specializedMemmoveName(f.Config.arch, length)
+			if base.Debug.SpecialMemmove == 0 {
+				target = specializedMemmoveName(f.Config.arch, length)
+			}
 			if target == "" {
 				if base.Debug.PGOMemmoveDebug > 0 {
-					f.Warnl(move.Pos, "skipping memmove specialization for length %d bytes in %s (profile depth %d): cannot inline and no %s runtime entry point", length, fn, depth, f.Config.arch)
+					reason := "no " + f.Config.arch + " runtime entry point"
+					if base.Debug.SpecialMemmove != 0 {
+						reason = "specialized calls disabled"
+					}
+					f.Warnl(move.Pos, "skipping memmove specialization for length %d bytes in %s (profile depth %d): cannot inline and %s", length, fn, depth, reason)
 				}
 				continue
 			}
