@@ -5,6 +5,8 @@
 package gc
 
 import (
+	"go/constant"
+
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/ir"
 )
@@ -51,10 +53,26 @@ func reportLocalMaps(funcs []*ir.Func) {
 		for _, as := range candidates {
 			name := as.X.(*ir.Name)
 			if readOnly[name] != nil {
-				base.WarnfAt(as.Pos(), "local map %s in %s is read-only after initialization", name.Sym().Name, ir.FuncName(fn))
+				base.WarnfAt(as.Pos(), "local map %s in %s is read-only after initialization (zero-based consecutive keys: %t)", name.Sym().Name, ir.FuncName(fn), zeroBasedMapKeys(as.Y.(*ir.CompLitExpr)))
 			}
 		}
 	}
+}
+
+// zeroBasedMapKeys reports whether lit has a nonempty integer key set 0..n-1.
+// Type checking already rejected duplicate integer keys.
+func zeroBasedMapKeys(lit *ir.CompLitExpr) bool {
+	if len(lit.List) == 0 || !lit.Type().Key().IsInteger() {
+		return false
+	}
+	for _, entry := range lit.List {
+		key := entry.(*ir.KeyExpr).Key
+		value, ok := constant.Uint64Val(key.Val())
+		if !ok || value >= uint64(len(lit.List)) {
+			return false
+		}
+	}
+	return true
 }
 
 func constantMapLiteral(n ir.Node) bool {

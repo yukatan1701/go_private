@@ -8,7 +8,7 @@ package p
 
 func read(k int) bool {
 	const size = 1 << 3
-	m := map[int]int{0: size, 1 + 1: 3} // ERROR "local map m in read is read-only after initialization"
+	m := map[int]int{0: size, 1 + 1: 3} // ERROR "local map m in read is read-only after initialization .*zero-based consecutive keys: false"
 	for key := range m {
 		if key == k {
 			return true
@@ -19,8 +19,18 @@ func read(k int) bool {
 }
 
 func boxed(k string) any {
-	var m = map[string]any{"key": 42} // ERROR "local map m in boxed is read-only after initialization"
+	var m = map[string]any{"key": 42} // ERROR "local map m in boxed is read-only after initialization .*zero-based consecutive keys: false"
 	return m[k]
+}
+
+func sequences(k uint64) int {
+	type key uint64
+	dense := map[key]int{2: 5, 0: 6, 1: 7}      // ERROR "local map dense in sequences .*zero-based consecutive keys: true"
+	shifted := map[uint64]int{2: 6, 1: 7}       // ERROR "local map shifted in sequences .*zero-based consecutive keys: false"
+	negative := map[int]int{-1: 7, 0: 8}        // ERROR "local map negative in sequences .*zero-based consecutive keys: false"
+	large := map[uint64]int{0: 7, 1<<64 - 1: 8} // ERROR "local map large in sequences .*zero-based consecutive keys: false"
+	empty := map[int]int{}                      // ERROR "local map empty in sequences .*zero-based consecutive keys: false"
+	return dense[key(k)] + shifted[k] + negative[int(k)] + large[k] + empty[int(k)]
 }
 
 func dynamic(k, v int) int {
