@@ -326,6 +326,11 @@ func walkMakeSwissMap(n *ir.MakeExpr, init *ir.Nodes) ir.Node {
 	// var m *Map
 	var m ir.Node
 	if n.Esc() == ir.EscNone {
+		if base.Debug.DebugMapEscape == 1 && ir.IsConst(hint, constant.Int) &&
+			constant.Compare(hint.Val(), token.GTR, constant.MakeInt64(abi.SwissMapGroupSlots)) {
+			base.WarnfAt(n.Pos(), "non-escaping map requests heap-backed storage at initialization (hint %s)", hint.Val())
+		}
+
 		// Allocate hmap on stack.
 
 		// var mv Map
