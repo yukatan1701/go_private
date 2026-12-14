@@ -235,6 +235,10 @@ func Main(archInit func(*ssagen.ArchInfo)) {
 		}
 	}
 
+	if base.Debug.DebugLocalMap == 1 {
+		reportLocalMaps(typecheck.Target.Funcs)
+	}
+
 	// Interleaved devirtualization and inlining.
 	base.Timer.Start("fe", "devirtualize-and-inline")
 	interleaved.DevirtualizeAndInlinePackage(typecheck.Target, profile)
