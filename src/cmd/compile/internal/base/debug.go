@@ -70,6 +70,7 @@ type DebugFlags struct {
 	PGODebug              int    `help:"debug profile-guided optimizations"`
 	PGOSliceDebug         int    `help:"debug profile-guided slice-growing optimizations" concurrent:"ok"`
 	PGOMemmoveDebug       int    `help:"report applied and rejected profile-guided memmove optimizations" concurrent:"ok"`
+	PGOMemmoveNoRuntime   int    `help:"disable profile-guided memmove specialization when compiling the runtime (1 disables)" concurrent:"ok"`
 	PGOHash               string `help:"hash value for debugging profile-guided optimizations" concurrent:"ok"`
 	PGOInline             int    `help:"enable profile-guided inlining" concurrent:"ok"`
 	PGOInlineCDFThreshold string `help:"cumulative threshold percentage for determining call sites as hot candidates for inlining" concurrent:"ok"`

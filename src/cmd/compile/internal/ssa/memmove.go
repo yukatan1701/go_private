@@ -20,7 +20,10 @@ import (
 var MemmoveProfile *pgoir.SliceProfile
 
 func specializeMemmove(f *Func) {
-	if MemmoveProfile == nil || len(MemmoveProfile.DepthTrees) == 0 || base.Flag.CompilingRuntime {
+	if MemmoveProfile == nil || len(MemmoveProfile.DepthTrees) == 0 {
+		return
+	}
+	if base.Debug.PGOMemmoveNoRuntime == 1 && base.Flag.CompilingRuntime {
 		return
 	}
 
