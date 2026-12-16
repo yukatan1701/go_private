@@ -321,6 +321,9 @@ func writePkgStub(m posMap, noders []*noder) string {
 	pw := newPkgWriter(m, pkg, info, otherInfo)
 
 	pw.collectDecls(noders)
+	if base.Debug.GlobalReadSlice == 1 || base.Debug.GlobalReadSlice == 2 {
+		pw.reportGlobalReadSlices(noders)
+	}
 
 	publicRootWriter := pw.newWriter(pkgbits.RelocMeta, pkgbits.SyncPublic)
 	privateRootWriter := pw.newWriter(pkgbits.RelocMeta, pkgbits.SyncPrivate)
