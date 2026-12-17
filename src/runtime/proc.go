@@ -1399,6 +1399,7 @@ const (
 	stwForTestReadMemStatsSlow                      // "ReadMemStatsSlow (test)"
 	stwForTestPageCachePagesLeaked                  // "PageCachePagesLeaked (test)"
 	stwForTestResetDebugLog                         // "ResetDebugLog (test)"
+	stwTypeAlloc                                    // "type allocation profile"
 )
 
 func (r stwReason) String() string {
@@ -1430,6 +1431,7 @@ var stwReasonStrings = [...]string{
 	stwForTestReadMemStatsSlow:     "ReadMemStatsSlow (test)",
 	stwForTestPageCachePagesLeaked: "PageCachePagesLeaked (test)",
 	stwForTestResetDebugLog:        "ResetDebugLog (test)",
+	stwTypeAlloc:                   "type allocation profile",
 }
 
 // worldStop provides context from the stop-the-world required by the

@@ -56,3 +56,37 @@ func (c *typeAllocStats) releaseTypeAllocCounts() {
 	sysFree(unsafe.Pointer(&counts[0]), typeAllocBytes(), &memstats.other_sys)
 	c.counts = nil
 }
+
+// typeAllocSnapshot clears the counters at the start of an interval and
+// copies them at the end. Reserve space for the P count and each row length.
+// Allocate before stopping the world, retrying if more Ps came online.
+//
+//go:linkname typeAllocSnapshot runtime/pprof.typeAllocSnapshot
+func typeAllocSnapshot(buf []uint64, reset bool) []uint64 {
+	stride := int(typeAllocCount) + 2
+	for {
+		n := GOMAXPROCS(0)
+		if len(buf) < 1+n*stride {
+			buf = make([]uint64, 1+n*stride)
+		}
+		stw := stopTheWorld(stwTypeAlloc)
+		if len(allp) > (len(buf)-1)/stride {
+			startTheWorld(stw)
+			continue
+		}
+		n = len(allp)
+		buf[0] = uint64(n)
+		for i, pp := range allp {
+			counts := pp.mcache.typeAllocStats.counts
+			if reset {
+				clear(counts)
+			} else {
+				off := 1 + i*stride
+				buf[off] = uint64(len(counts))
+				copy(buf[off+1:], counts)
+			}
+		}
+		startTheWorld(stw)
+		return buf[:1+n*stride]
+	}
+}

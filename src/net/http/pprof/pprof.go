@@ -57,6 +57,11 @@
 //
 //	go tool pprof http://localhost:6060/debug/pprof/mutex
 //
+// With GOEXPERIMENT=typealloc, collect a one-second binary allocation dump
+// indexed by the type list from the same link with -debugtypes=4:
+//
+//	curl -o typealloc.bin http://localhost:6060/debug/pprof/typealloc?seconds=1
+//
 // The package also exports a handler that serves execution trace data
 // for the "go tool trace" command. To collect a 5-second execution trace:
 //
@@ -92,11 +97,18 @@ import (
 	"time"
 )
 
-func init() {
+var extraProfiles = []string{"cmdline", "profile", "symbol", "trace"}
+
+func handlerPrefix() string {
 	prefix := ""
 	if godebug.New("httpmuxgo121").Value() != "1" {
 		prefix = "GET "
 	}
+	return prefix
+}
+
+func init() {
+	prefix := handlerPrefix()
 	http.HandleFunc(prefix+"/debug/pprof/", Index)
 	http.HandleFunc(prefix+"/debug/pprof/cmdline", Cmdline)
 	http.HandleFunc(prefix+"/debug/pprof/profile", Profile)
@@ -405,7 +417,7 @@ func Index(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Adding other profiles exposed from within this package
-	for _, p := range []string{"cmdline", "profile", "symbol", "trace"} {
+	for _, p := range extraProfiles {
 		profiles = append(profiles, profileEntry{
 			Name: p,
 			Href: p,

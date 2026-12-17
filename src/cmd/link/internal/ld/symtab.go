@@ -588,11 +588,13 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 					// Zero is reserved for allocations without a static type.
 					ctxt.typeAllocIndices[s] = uint32(typeCount)
 				}
-				if *flagDebugTypes == 2 || *flagDebugTypes == 3 {
+				if *flagDebugTypes >= 2 && *flagDebugTypes <= 4 {
 					data := ldr.Data(s)
 					// abi.Type.Hash follows Size_ and PtrBytes.
 					hash := ctxt.Arch.ByteOrder.Uint32(data[2*ctxt.Arch.PtrSize:])
-					if *flagDebugTypes == 3 {
+					if *flagDebugTypes == 4 {
+						fmt.Printf("index=%d hash=0x%08x pointers=%t %s\n", typeCount, hash, decodetypePtrdata(ctxt.Arch, data) != 0, name)
+					} else if *flagDebugTypes == 3 {
 						fmt.Printf("0x%08x %s pointers=%t\n", hash, name, decodetypePtrdata(ctxt.Arch, data) != 0)
 					} else {
 						fmt.Printf("0x%08x %s\n", hash, name)
