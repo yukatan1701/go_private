@@ -1141,6 +1141,7 @@ func mallocgcTiny(size uintptr, typ *_type, needzero bool) (unsafe.Pointer, uint
 	// the allocator reduces number of allocations by ~12% and
 	// reduces heap size by ~20%.
 	c := getMCache(mp)
+	c.recordTypeAlloc(typ)
 	off := c.tinyoffset
 	// Align tiny pointer for required (conservative) alignment.
 	if size&7 == 0 {
@@ -1269,6 +1270,7 @@ func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool) (unsafe.Pointe
 
 	checkGCTrigger := false
 	c := getMCache(mp)
+	c.recordTypeAlloc(typ)
 	var sizeclass uint8
 	if size <= smallSizeMax-8 {
 		sizeclass = size_to_class8[divRoundUp(size, smallSizeDiv)]
@@ -1358,6 +1360,7 @@ func mallocgcSmallScanNoHeader(size uintptr, typ *_type, needzero bool) (unsafe.
 
 	checkGCTrigger := false
 	c := getMCache(mp)
+	c.recordTypeAlloc(typ)
 	sizeclass := size_to_class8[divRoundUp(size, smallSizeDiv)]
 	spc := makeSpanClass(sizeclass, false)
 	span := c.alloc[spc]
@@ -1449,6 +1452,7 @@ func mallocgcSmallScanHeader(size uintptr, typ *_type, needzero bool) (unsafe.Po
 
 	checkGCTrigger := false
 	c := getMCache(mp)
+	c.recordTypeAlloc(typ)
 	size += mallocHeaderSize
 	var sizeclass uint8
 	if size <= smallSizeMax-8 {
@@ -1535,6 +1539,7 @@ func mallocgcLarge(size uintptr, typ *_type, needzero bool) (unsafe.Pointer, uin
 	mp.mallocing = 1
 
 	c := getMCache(mp)
+	c.recordTypeAlloc(typ)
 	// For large allocations, keep track of zeroed state so that
 	// bulk zeroing can be happen later in a preemptible context.
 	span := c.allocLarge(size, typ == nil || !typ.Pointers())

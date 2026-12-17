@@ -520,6 +520,9 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 	nsym := loader.Sym(ldr.NSym())
 	symGroupType := make([]sym.SymKind, nsym)
 	var typeCount int
+	if buildcfg.Experiment.TypeAlloc && ctxt.BuildMode != BuildModePlugin && !ctxt.linkShared {
+		ctxt.typeAllocIndices = make(map[loader.Sym]uint32)
+	}
 	for s := loader.Sym(1); s < nsym; s++ {
 		if (!ctxt.IsExternal() && ldr.IsFileLocal(s) && !ldr.IsFromAssembly(s) && ldr.SymPkg(s) != "") || (ctxt.LinkMode == LinkInternal && ldr.SymType(s) == sym.SCOVERAGE_COUNTER) {
 			ldr.SetAttrNotInSymbolTable(s, true)
@@ -579,8 +582,12 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 		// in go:func.* end up there.
 		case strings.HasPrefix(name, "type:"):
 			// The type section also contains auxiliary data such as names.
-			if *flagDebugTypes > 0 && ldr.IsGoType(s) {
+			if (*flagDebugTypes > 0 || ctxt.typeAllocIndices != nil) && ldr.IsGoType(s) {
 				typeCount++
+				if ctxt.typeAllocIndices != nil {
+					// Zero is reserved for allocations without a static type.
+					ctxt.typeAllocIndices[s] = uint32(typeCount)
+				}
 				if *flagDebugTypes == 2 || *flagDebugTypes == 3 {
 					data := ldr.Data(s)
 					// abi.Type.Hash follows Size_ and PtrBytes.
@@ -609,6 +616,12 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 		}
 	}
 
+	if ctxt.typeAllocIndices != nil {
+		count := ldr.CreateSymForUpdate("runtime.typeAllocCount", 0)
+		count.SetType(sym.SNOPTRDATA)
+		count.Grow(4)
+		count.SetUint32(ctxt.Arch, 0, uint32(typeCount))
+	}
 	if *flagDebugTypes > 0 {
 		fmt.Printf("Go type descriptors: %d\n", typeCount)
 	}

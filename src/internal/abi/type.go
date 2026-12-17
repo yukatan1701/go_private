@@ -5,6 +5,7 @@
 package abi
 
 import (
+	"internal/goexperiment"
 	"unsafe"
 )
 
@@ -39,8 +40,11 @@ type Type struct {
 	// Note: multiple types may have the same value of GCData,
 	// including when TFlagGCMaskOnDemand is set. The types will, of course,
 	// have the same pointer layout (but not necessarily the same size).
-	GCData    *byte
-	Str       NameOff // string form
+	GCData *byte
+	Str    NameOff // string form
+	// Index is assigned by the linker. The zero-length field occupies
+	// no space when allocation counting is disabled.
+	Index     [goexperiment.TypeAllocInt]uint32
 	PtrToThis TypeOff // type for pointer to this type, may be zero
 }
 

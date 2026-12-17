@@ -1115,6 +1115,12 @@ func writeBlock(ctxt *Link, out *OutBuf, ldr *loader.Loader, syms []loader.Sym, 
 		}
 		P := out.WriteSym(ldr, s)
 		st.relocsym(s, P)
+		// Patch the output directly to preserve weak descriptor relocations.
+		if ctxt.typeAllocIndices != nil {
+			if index := ctxt.typeAllocIndices[s]; index != 0 {
+				ctxt.Arch.ByteOrder.PutUint32(P[abi.TypeIndexOff(ctxt.Arch.PtrSize):], index)
+			}
+		}
 		if ldr.IsGeneratedSym(s) {
 			f := ctxt.generatorSyms[s]
 			f(ctxt, s)

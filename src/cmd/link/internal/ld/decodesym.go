@@ -11,6 +11,7 @@ import (
 	"debug/elf"
 	"encoding/binary"
 	"internal/abi"
+	"internal/buildcfg"
 	"log"
 )
 
@@ -32,7 +33,10 @@ func decodeInuxi(arch *sys.Arch, p []byte, sz int) uint64 {
 	}
 }
 
-func commonsize(arch *sys.Arch) int      { return abi.CommonSize(arch.PtrSize) }      // runtime._type
+func commonsize(arch *sys.Arch) int {
+	return abi.CommonSize(arch.PtrSize, buildcfg.Experiment.TypeAlloc)
+}
+
 func structfieldSize(arch *sys.Arch) int { return abi.StructFieldSize(arch.PtrSize) } // runtime.structfield
 func uncommonSize(arch *sys.Arch) int    { return int(abi.UncommonSize()) }           // runtime.uncommontype
 

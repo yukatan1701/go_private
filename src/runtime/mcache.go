@@ -43,6 +43,8 @@ type mcache struct {
 
 	// The rest is not accessed on every malloc.
 
+	typeAllocStats
+
 	alloc [numSpanClasses]*mspan // spans to allocate from, indexed by spanClass
 
 	stackcache [_NumStackOrders]stackfreelist
@@ -94,6 +96,7 @@ func allocmcache() *mcache {
 	for i := range c.alloc {
 		c.alloc[i] = &emptymspan
 	}
+	c.initTypeAllocCounts()
 	c.nextSample = nextSample()
 	return c
 }
@@ -105,6 +108,7 @@ func allocmcache() *mcache {
 // resources, such as statistics, so donate them to
 // a different mcache (the recipient).
 func freemcache(c *mcache) {
+	c.releaseTypeAllocCounts()
 	systemstack(func() {
 		c.releaseAll()
 		stackcache_clear(c)

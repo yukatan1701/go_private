@@ -128,4 +128,7 @@ type Flags struct {
 
 	// Synctest enables the testing/synctest package.
 	Synctest bool
+
+	// TypeAlloc counts allocation requests by runtime type descriptor.
+	TypeAlloc bool
 }

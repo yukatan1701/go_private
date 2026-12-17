@@ -17,6 +17,7 @@ import (
 	"cmd/compile/internal/types"
 	"cmd/internal/obj"
 	"internal/abi"
+	"internal/buildcfg"
 	"reflect"
 )
 
@@ -75,8 +76,11 @@ func Init() {
 	// by the linker which doesn't have the ability to do type layout,
 	// so we check the functions it uses here.
 	ptrSize := types.PtrSize
-	if got, want := int64(abi.CommonSize(ptrSize)), Type.Size(); got != want {
+	if got, want := int64(abi.CommonSize(ptrSize, buildcfg.Experiment.TypeAlloc)), Type.Size(); got != want {
 		base.Fatalf("abi.CommonSize() == %d, want %d", got, want)
+	}
+	if got, want := int64(abi.TypeIndexOff(ptrSize)), Type.OffsetOf("Index"); got != want {
+		base.Fatalf("abi.TypeIndexOff() == %d, want %d", got, want)
 	}
 	if got, want := int64(abi.StructFieldSize(ptrSize)), StructField.Size(); got != want {
 		base.Fatalf("abi.StructFieldSize() == %d, want %d", got, want)
@@ -131,6 +135,14 @@ func reflectToType(rt reflect.Type) *types.Type {
 		for i := 0; i < rt.NumField(); i++ {
 			f := rt.Field(i)
 			ft := reflectToType(f.Type)
+			// The host compiler and target may use different experiments.
+			if rt == reflect.TypeOf(abi.Type{}) && f.Name == "Index" {
+				var length int64
+				if buildcfg.Experiment.TypeAlloc {
+					length = 1
+				}
+				ft = types.NewArray(types.Types[types.TUINT32], length)
+			}
 			fields[i] = &types.Field{Sym: &types.Sym{Name: f.Name}, Type: ft}
 		}
 		return types.NewStruct(fields)

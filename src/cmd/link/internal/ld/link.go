@@ -118,6 +118,8 @@ type Link struct {
 	// you can create a symbol, and just a generation function will be called
 	// after the symbol's been created in the output mmap.
 	generatorSyms map[loader.Sym]generatorFunc
+
+	typeAllocIndices map[loader.Sym]uint32 // dense indices for retained type descriptors
 }
 
 type cgodata struct {

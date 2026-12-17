@@ -12,7 +12,16 @@ package abi
 // either unsafe.Sizeof and Alignof, nor runtime, reflect, or reflectlite.
 
 // CommonSize returns sizeof(Type) for a compilation target with a given ptrSize
-func CommonSize(ptrSize int) int { return 4*ptrSize + 8 + 8 }
+func CommonSize(ptrSize int, typeAlloc bool) int {
+	size := 4*ptrSize + 16
+	if typeAlloc {
+		size += ptrSize // uint32 index plus alignment padding
+	}
+	return size
+}
+
+// TypeIndexOff is the offset of Type.Index immediately after Type.Str.
+func TypeIndexOff(ptrSize int) int { return 4*ptrSize + 12 }
 
 // StructFieldSize returns sizeof(StructField) for a compilation target with a given ptrSize
 func StructFieldSize(ptrSize int) int { return 3 * ptrSize }

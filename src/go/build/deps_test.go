@@ -66,7 +66,7 @@ var depsRules = `
 	  unicode/utf8,
 	  unicode/utf16;
 
-	internal/goarch < internal/abi;
+	internal/goarch, internal/goexperiment < internal/abi;
 	internal/byteorder, internal/goarch < internal/chacha8rand;
 
 	# RUNTIME is the core runtime group of packages, all of them very light-weight.
