@@ -519,6 +519,7 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 	// in cmd/internal/obj.contentHashSection.
 	nsym := loader.Sym(ldr.NSym())
 	symGroupType := make([]sym.SymKind, nsym)
+	var typeCount int
 	for s := loader.Sym(1); s < nsym; s++ {
 		if (!ctxt.IsExternal() && ldr.IsFileLocal(s) && !ldr.IsFromAssembly(s) && ldr.SymPkg(s) != "") || (ctxt.LinkMode == LinkInternal && ldr.SymType(s) == sym.SCOVERAGE_COUNTER) {
 			ldr.SetAttrNotInSymbolTable(s, true)
@@ -577,6 +578,15 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 		// That way symbols like "type:.eq.[2]interface {}.arginfo1" that belong
 		// in go:func.* end up there.
 		case strings.HasPrefix(name, "type:"):
+			// The type section also contains auxiliary data such as names.
+			if *flagDebugTypes > 0 && ldr.IsGoType(s) {
+				typeCount++
+				if *flagDebugTypes == 2 {
+					// abi.Type.Hash follows Size_ and PtrBytes.
+					hash := ctxt.Arch.ByteOrder.Uint32(ldr.Data(s)[2*ctxt.Arch.PtrSize:])
+					fmt.Printf("0x%08x %s\n", hash, name)
+				}
+			}
 			if !ctxt.DynlinkingGo() {
 				ldr.SetAttrNotInSymbolTable(s, true)
 			}
@@ -592,6 +602,10 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 				}
 			}
 		}
+	}
+
+	if *flagDebugTypes > 0 {
+		fmt.Printf("Go type descriptors: %d\n", typeCount)
 	}
 
 	if ctxt.BuildMode == BuildModeShared {
