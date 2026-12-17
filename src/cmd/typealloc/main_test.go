@@ -1,0 +1,56 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"io"
+	"strings"
+	"testing"
+)
+
+const mapping = `# sample
+index=1 hash=0x12345678 pointers=false type:struct { A int }
+index=2 hash=0x12345678 pointers=true type:*main.T
+index=3 hash=0x00000000 pointers=false type:int
+Go type descriptors: 3
+`
+
+func TestReport(t *testing.T) {
+	var dump, out bytes.Buffer
+	words := []uint64{2, 4, 1, 5, 3, 0, 4, 4, 0, 7, 0}
+	if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
+		t.Fatal(err)
+	}
+	if err := report(&out, strings.NewReader(mapping), &dump); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"ALLOCATIONS INDEX HASH TYPE", "10 2 0x12345678 *main.T", "5 0 - <unknown>", "5 1 0x12345678 struct { A int }", "0 3 0x00000000 int"}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != len(want) {
+		t.Fatal(out.String())
+	}
+	for i, line := range lines {
+		if got := strings.Join(strings.Fields(line), " "); got != want[i] {
+			t.Errorf("got %q, want %q", got, want[i])
+		}
+	}
+}
+
+func TestInvalidSnapshot(t *testing.T) {
+	for _, words := range [][]uint64{
+		{0}, {1, 3, 1, 2, 3}, {1, 4, 1}, {1, 4, 1, 2, 3, 4, 5},
+		{2, 4, ^uint64(0), 0, 0, 0, 4, 1, 0, 0, 0},
+	} {
+		var dump bytes.Buffer
+		if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
+			t.Fatal(err)
+		}
+		if err := report(io.Discard, strings.NewReader(mapping), &dump); err == nil {
+			t.Errorf("accepted invalid snapshot %v", words)
+		}
+	}
+}
