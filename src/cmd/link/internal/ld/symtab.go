@@ -581,10 +581,15 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 			// The type section also contains auxiliary data such as names.
 			if *flagDebugTypes > 0 && ldr.IsGoType(s) {
 				typeCount++
-				if *flagDebugTypes == 2 {
+				if *flagDebugTypes == 2 || *flagDebugTypes == 3 {
+					data := ldr.Data(s)
 					// abi.Type.Hash follows Size_ and PtrBytes.
-					hash := ctxt.Arch.ByteOrder.Uint32(ldr.Data(s)[2*ctxt.Arch.PtrSize:])
-					fmt.Printf("0x%08x %s\n", hash, name)
+					hash := ctxt.Arch.ByteOrder.Uint32(data[2*ctxt.Arch.PtrSize:])
+					if *flagDebugTypes == 3 {
+						fmt.Printf("0x%08x %s pointers=%t\n", hash, name, decodetypePtrdata(ctxt.Arch, data) != 0)
+					} else {
+						fmt.Printf("0x%08x %s\n", hash, name)
+					}
 				}
 			}
 			if !ctxt.DynlinkingGo() {
