@@ -1072,22 +1072,23 @@ func mallocgcWithKind(size uintptr, typ *_type, needzero, sliceBacking bool) uns
 	}
 
 	// Actually do the allocation.
+	requestedSize := size - asanRZ
 	var x unsafe.Pointer
 	var elemsize uintptr
 	if size <= maxSmallSize-mallocHeaderSize {
 		if typ == nil || !typ.Pointers() {
 			if size < maxTinySize {
-				x, elemsize = mallocgcTiny(size, typ, needzero, allocType, sliceBacking)
+				x, elemsize = mallocgcTiny(size, requestedSize, typ, needzero, allocType, sliceBacking)
 			} else {
-				x, elemsize = mallocgcSmallNoscan(size, typ, needzero, allocType, sliceBacking)
+				x, elemsize = mallocgcSmallNoscan(size, requestedSize, typ, needzero, allocType, sliceBacking)
 			}
 		} else if heapBitsInSpan(size) {
-			x, elemsize = mallocgcSmallScanNoHeader(size, typ, needzero, sliceBacking)
+			x, elemsize = mallocgcSmallScanNoHeader(size, requestedSize, typ, needzero, sliceBacking)
 		} else {
-			x, elemsize = mallocgcSmallScanHeader(size, typ, needzero, sliceBacking)
+			x, elemsize = mallocgcSmallScanHeader(size, requestedSize, typ, needzero, sliceBacking)
 		}
 	} else {
-		x, elemsize = mallocgcLarge(size, typ, needzero, allocType, sliceBacking)
+		x, elemsize = mallocgcLarge(size, requestedSize, typ, needzero, allocType, sliceBacking)
 	}
 
 	// Notify sanitizers, if enabled.
@@ -1122,7 +1123,7 @@ func mallocgcWithKind(size uintptr, typ *_type, needzero, sliceBacking bool) uns
 	return x
 }
 
-func mallocgcTiny(size uintptr, typ *_type, needzero bool, allocType *_type, sliceBacking bool) (unsafe.Pointer, uintptr) {
+func mallocgcTiny(size, requestedSize uintptr, typ *_type, needzero bool, allocType *_type, sliceBacking bool) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1168,7 +1169,7 @@ func mallocgcTiny(size uintptr, typ *_type, needzero bool, allocType *_type, sli
 	// the allocator reduces number of allocations by ~12% and
 	// reduces heap size by ~20%.
 	c := getMCache(mp)
-	c.recordTypeAlloc(allocType, sliceBacking)
+	c.recordTypeAlloc(allocType, sliceBacking, requestedSize)
 	off := c.tinyoffset
 	// Align tiny pointer for required (conservative) alignment.
 	if size&7 == 0 {
@@ -1279,7 +1280,7 @@ func mallocgcTiny(size uintptr, typ *_type, needzero bool, allocType *_type, sli
 	return x, span.elemsize
 }
 
-func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool, allocType *_type, sliceBacking bool) (unsafe.Pointer, uintptr) {
+func mallocgcSmallNoscan(size, requestedSize uintptr, typ *_type, needzero bool, allocType *_type, sliceBacking bool) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1297,7 +1298,7 @@ func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool, allocType *_ty
 
 	checkGCTrigger := false
 	c := getMCache(mp)
-	c.recordTypeAlloc(allocType, sliceBacking)
+	c.recordTypeAlloc(allocType, sliceBacking, requestedSize)
 	var sizeclass uint8
 	if size <= smallSizeMax-8 {
 		sizeclass = size_to_class8[divRoundUp(size, smallSizeDiv)]
@@ -1366,7 +1367,7 @@ func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool, allocType *_ty
 	return x, size
 }
 
-func mallocgcSmallScanNoHeader(size uintptr, typ *_type, needzero bool, sliceBacking bool) (unsafe.Pointer, uintptr) {
+func mallocgcSmallScanNoHeader(size, requestedSize uintptr, typ *_type, needzero bool, sliceBacking bool) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1387,7 +1388,7 @@ func mallocgcSmallScanNoHeader(size uintptr, typ *_type, needzero bool, sliceBac
 
 	checkGCTrigger := false
 	c := getMCache(mp)
-	c.recordTypeAlloc(typ, sliceBacking)
+	c.recordTypeAlloc(typ, sliceBacking, requestedSize)
 	sizeclass := size_to_class8[divRoundUp(size, smallSizeDiv)]
 	spc := makeSpanClass(sizeclass, false)
 	span := c.alloc[spc]
@@ -1458,7 +1459,7 @@ func mallocgcSmallScanNoHeader(size uintptr, typ *_type, needzero bool, sliceBac
 	return x, size
 }
 
-func mallocgcSmallScanHeader(size uintptr, typ *_type, needzero bool, sliceBacking bool) (unsafe.Pointer, uintptr) {
+func mallocgcSmallScanHeader(size, requestedSize uintptr, typ *_type, needzero bool, sliceBacking bool) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1479,7 +1480,7 @@ func mallocgcSmallScanHeader(size uintptr, typ *_type, needzero bool, sliceBacki
 
 	checkGCTrigger := false
 	c := getMCache(mp)
-	c.recordTypeAlloc(typ, sliceBacking)
+	c.recordTypeAlloc(typ, sliceBacking, requestedSize)
 	size += mallocHeaderSize
 	var sizeclass uint8
 	if size <= smallSizeMax-8 {
@@ -1552,7 +1553,7 @@ func mallocgcSmallScanHeader(size uintptr, typ *_type, needzero bool, sliceBacki
 	return x, size
 }
 
-func mallocgcLarge(size uintptr, typ *_type, needzero bool, allocType *_type, sliceBacking bool) (unsafe.Pointer, uintptr) {
+func mallocgcLarge(size, requestedSize uintptr, typ *_type, needzero bool, allocType *_type, sliceBacking bool) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1566,7 +1567,7 @@ func mallocgcLarge(size uintptr, typ *_type, needzero bool, allocType *_type, sl
 	mp.mallocing = 1
 
 	c := getMCache(mp)
-	c.recordTypeAlloc(allocType, sliceBacking)
+	c.recordTypeAlloc(allocType, sliceBacking, requestedSize)
 	// For large allocations, keep track of zeroed state so that
 	// bulk zeroing can be happen later in a preemptible context.
 	span := c.allocLarge(size, typ == nil || !typ.Pointers())

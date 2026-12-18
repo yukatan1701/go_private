@@ -86,3 +86,25 @@ func TestReportSliceBacking(t *testing.T) {
 		}
 	}
 }
+
+func TestReportAllocatedBytes(t *testing.T) {
+	var dump, out bytes.Buffer
+	words := []uint64{2,
+		16, 0, 1, 0, 0, 0, 2, 0, 0, 0, 8, 0, 0, 0, 72, 0, 0,
+		16, 0, 2, 0, 0, 0, 1, 0, 0, 0, 16, 0, 0, 0, 40, 0, 0,
+	}
+	if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
+		t.Fatal(err)
+	}
+	if err := report(&out, strings.NewReader(mapping), &dump); err != nil {
+		t.Fatal(err)
+	}
+	header, rest, _ := strings.Cut(out.String(), "\n")
+	if got := strings.Join(strings.Fields(header), " "); got != "ALLOCATIONS OBJECTS SLICE_BACKING BYTES OBJECT_BYTES SLICE_BACKING_BYTES INDEX HASH SIZE SPANCLASS TYPE" {
+		t.Errorf("unexpected header %q", got)
+	}
+	line, _, _ := strings.Cut(rest, "\n")
+	if got := strings.Join(strings.Fields(line), " "); got != "6 3 3 136 24 112 1 0x12345678 8 5 struct { A int }" {
+		t.Errorf("unexpected report row %q", got)
+	}
+}

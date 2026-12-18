@@ -16,14 +16,14 @@ type typeAllocStats struct {
 	counts []uint64
 }
 
-// Each row stores object counters followed by slice backing counters, with
-// one counter per linker index (including zero) in each group.
+// Each row stores object counts, slice backing counts, object bytes, and
+// slice backing bytes. Each group has one counter per linker index.
 func typeAllocRowLen() uintptr {
-	return 2 * (uintptr(typeAllocCount) + 1)
+	return 4 * (uintptr(typeAllocCount) + 1)
 }
 
 func typeAllocBytes() uintptr {
-	if uintptr(typeAllocCount) >= (^uintptr(0)-physPageSize)/16 {
+	if uintptr(typeAllocCount) >= (^uintptr(0)-physPageSize)/32 {
 		throw("type allocation counters too large")
 	}
 	return alignUp(typeAllocRowLen()*8, physPageSize)
@@ -39,13 +39,13 @@ func (c *typeAllocStats) initTypeAllocCounts() {
 
 // Called with preemption disabled, once per nonzero allocation request,
 // including tiny objects packed into an existing block.
-func (c *typeAllocStats) recordTypeAlloc(typ *_type, sliceBacking bool) {
-	index := typeAllocIndex(typ)
+func (c *typeAllocStats) recordTypeAlloc(typ *_type, sliceBacking bool, size uintptr) {
+	index := int(typeAllocIndex(typ))
 	if sliceBacking {
-		c.counts[len(c.counts)/2+int(index)]++
-	} else {
-		c.counts[index]++
+		index += len(c.counts) / 4
 	}
+	c.counts[index]++
+	c.counts[len(c.counts)/2+index] += uint64(size)
 }
 
 func typeAllocIndex(typ *_type) uint32 {

@@ -24,7 +24,7 @@ func typeAllocTotal(index uint32, sliceBacking bool) uint64 {
 		counts := pp.mcache.typeAllocStats.counts
 		offset := int(index)
 		if sliceBacking {
-			offset += len(counts) / 2
+			offset += len(counts) / 4
 		}
 		total += counts[offset]
 	}
