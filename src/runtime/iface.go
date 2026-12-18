@@ -523,7 +523,7 @@ func buildTypeAssertCache(oldC *abi.TypeAssertCache, typ *_type, tab *itab) *abi
 
 	// Allocate the new table.
 	newSize := unsafe.Sizeof(abi.TypeAssertCache{}) + uintptr(newN-1)*unsafe.Sizeof(abi.TypeAssertCacheEntry{})
-	newC := (*abi.TypeAssertCache)(mallocgc(newSize, nil, true))
+	newC := (*abi.TypeAssertCache)(mallocgc(newSize, noscanAllocType(abi.TypeFor[abi.TypeAssertCache]()), true))
 	newC.Mask = uintptr(newN - 1)
 	newEntries := unsafe.Slice(&newC.Entries[0], newN)
 
@@ -629,7 +629,7 @@ func buildInterfaceSwitchCache(oldC *abi.InterfaceSwitchCache, typ *_type, case_
 
 	// Allocate the new table.
 	newSize := unsafe.Sizeof(abi.InterfaceSwitchCache{}) + uintptr(newN-1)*unsafe.Sizeof(abi.InterfaceSwitchCacheEntry{})
-	newC := (*abi.InterfaceSwitchCache)(mallocgc(newSize, nil, true))
+	newC := (*abi.InterfaceSwitchCache)(mallocgc(newSize, noscanAllocType(abi.TypeFor[abi.InterfaceSwitchCache]()), true))
 	newC.Mask = uintptr(newN - 1)
 	newEntries := unsafe.Slice(&newC.Entries[0], newN)
 

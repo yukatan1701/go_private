@@ -22,3 +22,11 @@ func TypeAllocTotal(index uint32) uint64 {
 	startTheWorld(stw)
 	return total
 }
+
+func TypeAllocBuildTypeAssertCache() *abi.TypeAssertCache {
+	return buildTypeAssertCache(&emptyTypeAssertCache, abi.TypeFor[int](), nil)
+}
+
+func TypeAllocBuildInterfaceSwitchCache() *abi.InterfaceSwitchCache {
+	return buildInterfaceSwitchCache(&emptyInterfaceSwitchCache, abi.TypeFor[int](), 0, nil)
+}

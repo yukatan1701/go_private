@@ -200,3 +200,25 @@ func TestTypeAllocChannel(t *testing.T) {
 		}
 	}
 }
+
+func TestTypeAllocInterfaceCaches(t *testing.T) {
+	assertIndex := runtime.TypeAllocIndex(abi.TypeFor[abi.TypeAssertCache]())
+	switchIndex := runtime.TypeAllocIndex(abi.TypeFor[abi.InterfaceSwitchCache]())
+	if assertIndex == 0 || switchIndex == 0 || assertIndex == switchIndex {
+		t.Fatalf("invalid interface cache indices: %d and %d", assertIndex, switchIndex)
+	}
+
+	// Build directly because the runtime only updates these caches on
+	// sampled misses, and some architectures disable the caches.
+	before := runtime.TypeAllocTotal(assertIndex)
+	runtime.TypeAllocBuildTypeAssertCache()
+	if got := runtime.TypeAllocTotal(assertIndex) - before; got != 1 {
+		t.Errorf("type assertion cache: counted %d allocations, want 1", got)
+	}
+
+	before = runtime.TypeAllocTotal(switchIndex)
+	runtime.TypeAllocBuildInterfaceSwitchCache()
+	if got := runtime.TypeAllocTotal(switchIndex) - before; got != 1 {
+		t.Errorf("interface switch cache: counted %d allocations, want 1", got)
+	}
+}
