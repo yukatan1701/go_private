@@ -30,3 +30,7 @@ func TypeAllocBuildTypeAssertCache() *abi.TypeAssertCache {
 func TypeAllocBuildInterfaceSwitchCache() *abi.InterfaceSwitchCache {
 	return buildInterfaceSwitchCache(&emptyInterfaceSwitchCache, abi.TypeFor[int](), 0, nil)
 }
+
+func TypeAllocItabTableIndex() uint32 { return typeAllocIndex(abi.TypeFor[itabTableType]()) }
+
+func TypeAllocNewItabTable() { newItabTable(2 * itabInitSize) }

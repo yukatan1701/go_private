@@ -222,3 +222,20 @@ func TestTypeAllocInterfaceCaches(t *testing.T) {
 		t.Errorf("interface switch cache: counted %d allocations, want 1", got)
 	}
 }
+
+func TestTypeAllocItabTable(t *testing.T) {
+	index := runtime.TypeAllocItabTableIndex()
+	if index == 0 {
+		t.Fatal("itab table has no type allocation index")
+	}
+
+	// The global itab table can grow during the same interval.
+	const requests = 10
+	before := runtime.TypeAllocTotal(index)
+	for range requests {
+		runtime.TypeAllocNewItabTable()
+	}
+	if got := runtime.TypeAllocTotal(index) - before; got < requests {
+		t.Errorf("itab table: counted %d allocations, want at least %d", got, requests)
+	}
+}

@@ -1031,6 +1031,9 @@ func mallocgc(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
 		case &hchanNoScanAlloc:
 			typ = nil
 			allocType = abi.TypeFor[hchan]()
+		case &itabTableNoScanAlloc:
+			typ = nil
+			allocType = abi.TypeFor[itabTableType]()
 		}
 	}
 

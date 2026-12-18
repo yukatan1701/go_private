@@ -7,6 +7,7 @@ package runtime
 import (
 	"internal/abi"
 	"internal/goarch"
+	"internal/goexperiment"
 	"internal/runtime/atomic"
 	"internal/runtime/sys"
 	"unsafe"
@@ -20,11 +21,25 @@ var (
 	itabTableInit = itabTableType{size: itabInitSize} // starter table
 )
 
-// Note: change the formula in the mallocgc call in itabAdd if you change these fields.
+// Note: change the formula in newItabTable if you change these fields.
 type itabTableType struct {
 	size    uintptr             // length of entries array. Always a power of 2.
 	count   uintptr             // current number of filled entries.
 	entries [itabInitSize]*itab // really [size] large
+}
+
+// itabTableNoScanAlloc marks itab table storage for type allocation profiling.
+var itabTableNoScanAlloc _type
+
+func newItabTable(size uintptr) *itabTableType {
+	// All referenced itabs live outside the GC heap.
+	var typ *_type
+	if goexperiment.TypeAlloc {
+		typ = &itabTableNoScanAlloc
+	}
+	t := (*itabTableType)(mallocgc((2+size)*goarch.PtrSize, typ, true))
+	t.size = size
+	return t
 }
 
 func itabHashFunc(inter *interfacetype, typ *_type) uintptr {
@@ -140,12 +155,7 @@ func itabAdd(m *itab) {
 
 	t := itabTable
 	if t.count >= 3*(t.size/4) { // 75% load factor
-		// Grow hash table.
-		// t2 = new(itabTableType) + some additional entries
-		// We lie and tell malloc we want pointer-free memory because
-		// all the pointed-to values are not in the heap.
-		t2 := (*itabTableType)(mallocgc((2+2*t.size)*goarch.PtrSize, nil, true))
-		t2.size = t.size * 2
+		t2 := newItabTable(t.size * 2)
 
 		// Copy over entries.
 		// Note: while copying, other threads may look for an itab and
