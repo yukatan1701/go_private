@@ -6,8 +6,12 @@
 
 package runtime
 
+import "internal/abi"
+
 var TypeAllocIndex = typeAllocIndex
 var TypeAllocGoBytes = gobytes
+
+func TypeAllocHchanIndex() uint32 { return typeAllocIndex(abi.TypeFor[hchan]()) }
 
 func TypeAllocTotal(index uint32) uint64 {
 	stw := stopTheWorld(stwForTestReadMemStatsSlow)

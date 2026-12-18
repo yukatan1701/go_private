@@ -161,3 +161,42 @@ func TestTypeAllocByteAndRuneBuffers(t *testing.T) {
 		}
 	}
 }
+
+var typeAllocChanSink any
+
+func TestTypeAllocChannel(t *testing.T) {
+	type scalar int
+	type pointer *int
+
+	hchanIndex := runtime.TypeAllocHchanIndex()
+	scalarIndex := runtime.TypeAllocIndex(abi.TypeFor[scalar]())
+	pointerIndex := runtime.TypeAllocIndex(abi.TypeFor[pointer]())
+	if hchanIndex == 0 || scalarIndex == 0 || pointerIndex == 0 {
+		t.Fatal("missing channel or element type allocation index")
+	}
+
+	for _, test := range []struct {
+		name     string
+		run      func()
+		elem     uint32
+		wantElem uint64
+	}{
+		{"unbuffered", func() { typeAllocChanSink = make(chan pointer) }, pointerIndex, 0},
+		{"zero-sized elements", func() { typeAllocChanSink = make(chan struct{}, 10) }, 0, 0},
+		{"coallocated buffer", func() { typeAllocChanSink = make(chan scalar, 10) }, scalarIndex, 0},
+		{"large coallocated buffer", func() { typeAllocChanSink = make(chan scalar, 65536) }, scalarIndex, 0},
+		{"separate buffer", func() { typeAllocChanSink = make(chan pointer, 10) }, pointerIndex, 1},
+	} {
+		before := runtime.TypeAllocTotal(hchanIndex)
+		beforeElem := runtime.TypeAllocTotal(test.elem)
+		test.run()
+		if got := runtime.TypeAllocTotal(hchanIndex) - before; got != 1 {
+			t.Errorf("%s: counted %d channel allocations, want 1", test.name, got)
+		}
+		if test.elem != 0 {
+			if got := runtime.TypeAllocTotal(test.elem) - beforeElem; got != test.wantElem {
+				t.Errorf("%s: counted %d element allocations, want %d", test.name, got, test.wantElem)
+			}
+		}
+	}
+}

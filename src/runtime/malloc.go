@@ -1022,11 +1022,16 @@ func mallocgc(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
 	}
 
 	allocType := typ
-	if goexperiment.TypeAlloc && typ == &stringBackingAlloc {
-		// The string descriptor supplies attribution only. The backing
-		// bytes contain no pointers.
-		typ = nil
-		allocType = abi.TypeFor[string]()
+	if goexperiment.TypeAlloc {
+		// These markers supply attribution for no-scan storage.
+		switch typ {
+		case &stringBackingAlloc:
+			typ = nil
+			allocType = abi.TypeFor[string]()
+		case &hchanNoScanAlloc:
+			typ = nil
+			allocType = abi.TypeFor[hchan]()
+		}
 	}
 
 	// It's possible for any malloc to trigger sweeping, which may in
