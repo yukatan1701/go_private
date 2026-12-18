@@ -7,6 +7,7 @@
 package runtime
 
 var TypeAllocIndex = typeAllocIndex
+var TypeAllocGoBytes = gobytes
 
 func TypeAllocTotal(index uint32) uint64 {
 	stw := stopTheWorld(stwForTestReadMemStatsSlow)

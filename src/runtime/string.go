@@ -327,7 +327,7 @@ func mallocString(size uintptr) unsafe.Pointer {
 // rawbyteslice allocates a new byte slice. The byte slice is not zeroed.
 func rawbyteslice(size int) (b []byte) {
 	cap := roundupsize(uintptr(size), true)
-	p := mallocgc(cap, nil, false)
+	p := mallocgc(cap, sliceAllocType(abi.TypeFor[byte]()), false)
 	if cap != uintptr(size) {
 		memclrNoHeapPointers(add(p, uintptr(size)), cap-uintptr(size))
 	}
@@ -342,7 +342,7 @@ func rawruneslice(size int) (b []rune) {
 		throw("out of memory")
 	}
 	mem := roundupsize(uintptr(size)*4, true)
-	p := mallocgc(mem, nil, false)
+	p := mallocgc(mem, sliceAllocType(abi.TypeFor[rune]()), false)
 	if mem != uintptr(size)*4 {
 		memclrNoHeapPointers(add(p, uintptr(size)*4), mem-uintptr(size)*4)
 	}
@@ -361,7 +361,7 @@ func gobytes(p *byte, n int) (b []byte) {
 		panic(errorString("gobytes: length out of range"))
 	}
 
-	bp := mallocgc(uintptr(n), nil, false)
+	bp := mallocgc(uintptr(n), sliceAllocType(abi.TypeFor[byte]()), false)
 	memmove(bp, unsafe.Pointer(p), uintptr(n))
 
 	*(*slice)(unsafe.Pointer(&b)) = slice{bp, n, n}

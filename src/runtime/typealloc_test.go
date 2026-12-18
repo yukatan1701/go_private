@@ -8,6 +8,7 @@ package runtime_test
 
 import (
 	"internal/abi"
+	"internal/bytealg"
 	"reflect"
 	"runtime"
 	"testing"
@@ -124,6 +125,38 @@ func TestTypeAllocPointerFreeSlice(t *testing.T) {
 		before := runtime.TypeAllocTotal(index)
 		test.run()
 		if got := runtime.TypeAllocTotal(index) - before; got != 1 {
+			t.Errorf("%s: counted %d allocations, want 1", test.name, got)
+		}
+	}
+}
+
+var (
+	typeAllocByteSink []byte
+	typeAllocRuneSink []rune
+)
+
+func TestTypeAllocByteAndRuneBuffers(t *testing.T) {
+	byteIndex := runtime.TypeAllocIndex(abi.TypeFor[byte]())
+	runeIndex := runtime.TypeAllocIndex(abi.TypeFor[rune]())
+	if byteIndex == 0 || runeIndex == 0 || byteIndex == runeIndex {
+		t.Fatalf("invalid byte and rune indices: %d and %d", byteIndex, runeIndex)
+	}
+
+	src := [...]byte{'a', 0xce, 0xb2}
+	s := string(src[:])
+	for _, test := range []struct {
+		name  string
+		index uint32
+		run   func()
+	}{
+		{"string to bytes", byteIndex, func() { typeAllocByteSink = []byte(s) }},
+		{"string to runes", runeIndex, func() { typeAllocRuneSink = []rune(s) }},
+		{"GoBytes", byteIndex, func() { typeAllocByteSink = runtime.TypeAllocGoBytes(&src[0], len(src)) }},
+		{"MakeNoZero", byteIndex, func() { typeAllocByteSink = bytealg.MakeNoZero(128) }},
+	} {
+		before := runtime.TypeAllocTotal(test.index)
+		test.run()
+		if got := runtime.TypeAllocTotal(test.index) - before; got != 1 {
 			t.Errorf("%s: counted %d allocations, want 1", test.name, got)
 		}
 	}
