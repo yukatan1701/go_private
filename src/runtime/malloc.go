@@ -101,7 +101,9 @@
 package runtime
 
 import (
+	"internal/abi"
 	"internal/goarch"
+	"internal/goexperiment"
 	"internal/goos"
 	"internal/runtime/atomic"
 	"internal/runtime/math"
@@ -1019,6 +1021,14 @@ func mallocgc(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
 		return unsafe.Pointer(&zerobase)
 	}
 
+	allocType := typ
+	if goexperiment.TypeAlloc && typ == &stringBackingAlloc {
+		// The string descriptor supplies attribution only. The backing
+		// bytes contain no pointers.
+		typ = nil
+		allocType = abi.TypeFor[string]()
+	}
+
 	// It's possible for any malloc to trigger sweeping, which may in
 	// turn queue finalizers. Record this dynamic lock edge.
 	// N.B. Compiled away if lockrank experiment is not enabled.
@@ -1050,9 +1060,9 @@ func mallocgc(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
 	if size <= maxSmallSize-mallocHeaderSize {
 		if typ == nil || !typ.Pointers() {
 			if size < maxTinySize {
-				x, elemsize = mallocgcTiny(size, typ, needzero)
+				x, elemsize = mallocgcTiny(size, typ, needzero, allocType)
 			} else {
-				x, elemsize = mallocgcSmallNoscan(size, typ, needzero)
+				x, elemsize = mallocgcSmallNoscan(size, typ, needzero, allocType)
 			}
 		} else if heapBitsInSpan(size) {
 			x, elemsize = mallocgcSmallScanNoHeader(size, typ, needzero)
@@ -1060,7 +1070,7 @@ func mallocgc(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
 			x, elemsize = mallocgcSmallScanHeader(size, typ, needzero)
 		}
 	} else {
-		x, elemsize = mallocgcLarge(size, typ, needzero)
+		x, elemsize = mallocgcLarge(size, typ, needzero, allocType)
 	}
 
 	// Notify sanitizers, if enabled.
@@ -1095,7 +1105,7 @@ func mallocgc(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
 	return x
 }
 
-func mallocgcTiny(size uintptr, typ *_type, needzero bool) (unsafe.Pointer, uintptr) {
+func mallocgcTiny(size uintptr, typ *_type, needzero bool, allocType *_type) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1141,7 +1151,7 @@ func mallocgcTiny(size uintptr, typ *_type, needzero bool) (unsafe.Pointer, uint
 	// the allocator reduces number of allocations by ~12% and
 	// reduces heap size by ~20%.
 	c := getMCache(mp)
-	c.recordTypeAlloc(typ)
+	c.recordTypeAlloc(allocType)
 	off := c.tinyoffset
 	// Align tiny pointer for required (conservative) alignment.
 	if size&7 == 0 {
@@ -1252,7 +1262,7 @@ func mallocgcTiny(size uintptr, typ *_type, needzero bool) (unsafe.Pointer, uint
 	return x, span.elemsize
 }
 
-func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool) (unsafe.Pointer, uintptr) {
+func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool, allocType *_type) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1270,7 +1280,7 @@ func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool) (unsafe.Pointe
 
 	checkGCTrigger := false
 	c := getMCache(mp)
-	c.recordTypeAlloc(typ)
+	c.recordTypeAlloc(allocType)
 	var sizeclass uint8
 	if size <= smallSizeMax-8 {
 		sizeclass = size_to_class8[divRoundUp(size, smallSizeDiv)]
@@ -1525,7 +1535,7 @@ func mallocgcSmallScanHeader(size uintptr, typ *_type, needzero bool) (unsafe.Po
 	return x, size
 }
 
-func mallocgcLarge(size uintptr, typ *_type, needzero bool) (unsafe.Pointer, uintptr) {
+func mallocgcLarge(size uintptr, typ *_type, needzero bool, allocType *_type) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1539,7 +1549,7 @@ func mallocgcLarge(size uintptr, typ *_type, needzero bool) (unsafe.Pointer, uin
 	mp.mallocing = 1
 
 	c := getMCache(mp)
-	c.recordTypeAlloc(typ)
+	c.recordTypeAlloc(allocType)
 	// For large allocations, keep track of zeroed state so that
 	// bulk zeroing can be happen later in a preemptible context.
 	span := c.allocLarge(size, typ == nil || !typ.Pointers())

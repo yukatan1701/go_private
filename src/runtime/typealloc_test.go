@@ -54,3 +54,40 @@ func TestTypeAllocUnknown(t *testing.T) {
 		t.Fatal("a copied descriptor must use the unknown bucket")
 	}
 }
+
+var typeAllocStringSink string
+
+func TestTypeAllocString(t *testing.T) {
+	index := runtime.TypeAllocIndex(abi.TypeFor[string]())
+	if index == 0 {
+		t.Fatal("string has no type allocation index")
+	}
+
+	bytes := make([]byte, 65536)
+	runes := []rune{'a', 'β'}
+	for _, test := range []struct {
+		name string
+		run  func()
+		want uint64
+	}{
+		{"empty conversion", func() { typeAllocStringSink = string(bytes[:0]) }, 0},
+		{"single-byte conversion", func() { typeAllocStringSink = string(bytes[:1]) }, 0},
+		{"tiny conversion", func() { typeAllocStringSink = string(bytes[:2]) }, 1},
+		{"small conversion", func() { typeAllocStringSink = string(bytes[:128]) }, 1},
+		{"large conversion", func() { typeAllocStringSink = string(bytes) }, 1},
+		{"rune conversion", func() { typeAllocStringSink = string(runes) }, 1},
+		{"concatenation", func() { typeAllocStringSink += "suffix" }, 1},
+		{"substring", func() { typeAllocStringSink = typeAllocStringSink[1:] }, 0},
+		{"stack conversion", func() {
+			if s := string(bytes[:2]); s[0] != bytes[0] {
+				panic("unexpected string contents")
+			}
+		}, 0},
+	} {
+		before := runtime.TypeAllocTotal(index)
+		test.run()
+		if got := runtime.TypeAllocTotal(index) - before; got != test.want {
+			t.Errorf("%s: counted %d allocations, want %d", test.name, got, test.want)
+		}
+	}
+}

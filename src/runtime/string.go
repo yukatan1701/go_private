@@ -8,6 +8,7 @@ import (
 	"internal/abi"
 	"internal/bytealg"
 	"internal/goarch"
+	"internal/goexperiment"
 	"internal/runtime/sys"
 	"unsafe"
 )
@@ -153,7 +154,7 @@ func slicebytetostring(buf *tmpBuf, ptr *byte, n int) string {
 	if buf != nil && n <= len(buf) {
 		p = unsafe.Pointer(buf)
 	} else {
-		p = mallocgc(uintptr(n), nil, false)
+		p = mallocString(uintptr(n))
 	}
 	memmove(p, unsafe.Pointer(ptr), uintptr(n))
 	return unsafe.String((*byte)(p), n)
@@ -308,8 +309,19 @@ func intstring(buf *[4]byte, v int64) (s string) {
 // The storage is not zeroed. Callers should use
 // b to set the string contents and then drop b.
 func rawstring(size int) (s string, b []byte) {
-	p := mallocgc(uintptr(size), nil, false)
+	p := mallocString(uintptr(size))
 	return unsafe.String((*byte)(p), size), unsafe.Slice((*byte)(p), size)
+}
+
+// stringBackingAlloc is a marker for mallocgc, not a type descriptor.
+var stringBackingAlloc _type
+
+// mallocString allocates pointer-free backing bytes for a string.
+func mallocString(size uintptr) unsafe.Pointer {
+	if goexperiment.TypeAlloc {
+		return mallocgc(size, &stringBackingAlloc, false)
+	}
+	return mallocgc(size, nil, false)
 }
 
 // rawbyteslice allocates a new byte slice. The byte slice is not zeroed.
