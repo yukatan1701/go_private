@@ -33,6 +33,9 @@ func WriteTypeAlloc(w io.Writer, d time.Duration, done <-chan struct{}) error {
 	defer typeAllocMu.Unlock()
 
 	buf := typeAllocSnapshot(nil, true)
+	if buf == nil {
+		return ErrTypeAllocBusy
+	}
 	timer := time.NewTimer(d)
 	defer timer.Stop()
 	select {

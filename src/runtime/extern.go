@@ -217,6 +217,14 @@ It is a comma-separated list of name=val pairs setting these named variables:
 	tracecheckstackownership: setting tracecheckstackownership=1 enables a debug check in the
 	execution tracer to double-check stack ownership before taking a stack trace.
 
+	typealloc: setting typealloc=1 in a Unix program built with GOEXPERIMENT=typealloc
+	writes per-P allocation counts to typealloc.bin in the working directory at
+	normal exit. typeallocdelay=N delays collection by N seconds. typeallocduration=N
+	writes the dump after N seconds of collection (zero means until exit).
+	Exiting early saves the partial interval if collection has started.
+	While automatic profiling is pending or active, type allocation profile
+	requests through runtime/pprof report that the profiler is busy.
+
 	asyncpreemptoff: asyncpreemptoff=1 disables signal-based
 	asynchronous goroutine preemption. This makes some loops
 	non-preemptible for long periods, which may delay GC and

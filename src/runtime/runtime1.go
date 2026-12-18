@@ -328,6 +328,9 @@ var debug struct {
 	harddecommit             int32
 	adaptivestackstart       int32
 	tracefpunwindoff         int32
+	typealloc                int32
+	typeallocdelay           int32
+	typeallocduration        int32
 	traceadvanceperiod       int32
 	traceCheckStackOwnership int32
 	profstackdepth           int32
@@ -393,6 +396,9 @@ var dbgvars = []*dbgVar{
 	{name: "tracecheckstackownership", value: &debug.traceCheckStackOwnership},
 	{name: "tracebackancestors", value: &debug.tracebackancestors},
 	{name: "tracefpunwindoff", value: &debug.tracefpunwindoff},
+	{name: "typealloc", value: &debug.typealloc},
+	{name: "typeallocdelay", value: &debug.typeallocdelay},
+	{name: "typeallocduration", value: &debug.typeallocduration},
 }
 
 func parsedebugvars() {

@@ -60,8 +60,6 @@ func (c *typeAllocStats) releaseTypeAllocCounts() {
 // typeAllocSnapshot clears the counters at the start of an interval and
 // copies them at the end. Reserve space for the P count and each row length.
 // Allocate before stopping the world, retrying if more Ps came online.
-//
-//go:linkname typeAllocSnapshot runtime/pprof.typeAllocSnapshot
 func typeAllocSnapshot(buf []uint64, reset bool) []uint64 {
 	stride := int(typeAllocCount) + 2
 	for {

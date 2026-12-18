@@ -102,7 +102,7 @@ var (
 	FlagDebugTramp    = flag.Int("debugtramp", 0, "debug trampolines")
 	FlagDebugTextSize = flag.Int("debugtextsize", 0, "debug text section max size")
 	flagDebugNosplit  = flag.Bool("debugnosplit", false, "dump nosplit call graph")
-	flagDebugTypes    = flag.Int("debugtypes", 0, "print retained Go type descriptor count (1), add hashes (2), add pointer presence (3), add type indices (4)")
+	flagDebugTypes    = flag.Int("debugtypes", 0, "print retained Go type descriptor count (1), add hashes (2), add pointer presence (3), add type indices, sizes and size classes (4)")
 	FlagStrictDups    = flag.Int("strictdups", 0, "sanity check duplicate symbol contents during object file reading (1=warn 2=err).")
 	FlagRound         = flag.Int64("R", -1, "set address rounding `quantum`")
 	FlagTextAddr      = flag.Int64("T", -1, "set the start address of text symbols")

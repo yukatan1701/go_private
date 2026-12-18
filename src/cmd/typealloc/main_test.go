@@ -13,7 +13,7 @@ import (
 )
 
 const mapping = `# sample
-index=1 hash=0x12345678 pointers=false type:struct { A int }
+index=1 hash=0x12345678 pointers=false size=8 sizeclass=2 type:struct { A int }
 index=2 hash=0x12345678 pointers=true type:*main.T
 index=3 hash=0x00000000 pointers=false type:int
 Go type descriptors: 3

@@ -62,7 +62,7 @@ type entry struct {
 	count      uint64
 }
 
-var descriptor = regexp.MustCompile(`^index=([0-9]+) hash=(0x[0-9a-fA-F]{8}) pointers=(true|false) type:(.+)$`)
+var descriptor = regexp.MustCompile(`^index=([0-9]+) hash=(0x[0-9a-fA-F]{8}) pointers=(true|false)(?: size=[0-9]+ sizeclass=-?[0-9]+)? type:(.+)$`)
 
 func readTypes(r io.Reader) ([]entry, error) {
 	entries := []entry{{hash: "-", name: "<unknown>"}}
