@@ -12,8 +12,10 @@
 // -ldflags=-debugtypes=4. Fetch typealloc.bin from /debug/pprof/typealloc.
 // The snapshot contains no build ID, so matching row lengths alone cannot
 // establish that the files came from the same build.
-// SIZE and SPANCLASS describe a single value of the listed type.
-// BYTES sums the bytes requested for objects and slice backings.
+// SIZE and POINTERS describe a single value of the listed type.
+// BYTES sums allocator slot sizes for objects and slice backings. Tiny
+// requests count the full slot per request, including when a slot is shared.
+// Older snapshots with byte totals may contain requested sizes instead.
 package main
 
 import (
@@ -61,16 +63,16 @@ func main() {
 type entry struct {
 	index                   int
 	hash, name              string
-	size, spanClass         string
+	size, pointers          string
 	count                   uint64
 	sliceCount              uint64
 	objectBytes, sliceBytes uint64
 }
 
-var descriptor = regexp.MustCompile(`^index=([0-9]+) hash=(0x[0-9a-fA-F]{8}) (?:size=([0-9]+) spanclass=(-?[0-9]+)|pointers=(true|false)(?: size=([0-9]+) sizeclass=(-?[0-9]+))?) type:(.+)$`)
+var descriptor = regexp.MustCompile(`^index=([0-9]+) hash=(0x[0-9a-fA-F]{8}) size=([0-9]+) pointers=(true|false) type:(.+)$`)
 
 func readTypes(r io.Reader) ([]entry, error) {
-	entries := []entry{{hash: "-", name: "<unknown>", size: "-", spanClass: "-"}}
+	entries := []entry{{hash: "-", name: "<unknown>", size: "-", pointers: "-"}}
 	reader := bufio.NewReader(r)
 	for lineNo := 1; ; lineNo++ {
 		line, err := reader.ReadString('\n')
@@ -87,28 +89,7 @@ func readTypes(r io.Reader) ([]entry, error) {
 			if m[1] != strconv.Itoa(len(entries)) {
 				return nil, fmt.Errorf("line %d: expected type index %d, got %s", lineNo, len(entries), m[1])
 			}
-			e := entry{index: len(entries), hash: m[2], name: m[8], size: "-", spanClass: "-"}
-			switch {
-			case m[3] != "":
-				e.size, e.spanClass = m[3], m[4]
-			case m[6] != "":
-				e.size = m[6]
-				class, err := strconv.ParseInt(m[7], 10, 8)
-				if err != nil || class < -1 {
-					return nil, fmt.Errorf("invalid size class on line %d", lineNo)
-				}
-				// Older mappings carry both inputs to runtime.makeSpanClass.
-				if e.size == "0" || class == -1 {
-					e.spanClass = "-1"
-				} else {
-					spanClass := class << 1
-					if m[5] == "false" {
-						spanClass |= 1
-					}
-					e.spanClass = strconv.FormatInt(spanClass, 10)
-				}
-			}
-			entries = append(entries, e)
+			entries = append(entries, entry{index: len(entries), hash: m[2], size: m[3], pointers: m[4], name: m[5]})
 		}
 		if err == io.EOF {
 			break
@@ -204,7 +185,7 @@ func report(out io.Writer, types, dump io.Reader) error {
 	if groups == 4 {
 		fmt.Fprint(w, "BYTES\tOBJECT_BYTES\tSLICE_BACKING_BYTES\t")
 	}
-	fmt.Fprintln(w, "INDEX\tHASH\tSIZE\tSPANCLASS\tTYPE")
+	fmt.Fprintln(w, "INDEX\tHASH\tSIZE\tPOINTERS\tTYPE")
 	for _, e := range entries {
 		fmt.Fprintf(w, "%d\t", e.count+e.sliceCount)
 		if groups >= 2 {
@@ -213,7 +194,7 @@ func report(out io.Writer, types, dump io.Reader) error {
 		if groups == 4 {
 			fmt.Fprintf(w, "%d\t%d\t%d\t", e.objectBytes+e.sliceBytes, e.objectBytes, e.sliceBytes)
 		}
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n", e.index, e.hash, e.size, e.spanClass, e.name)
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n", e.index, e.hash, e.size, e.pointers, e.name)
 	}
 	return w.Flush()
 }

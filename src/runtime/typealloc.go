@@ -38,7 +38,8 @@ func (c *typeAllocStats) initTypeAllocCounts() {
 }
 
 // Called with preemption disabled, once per nonzero allocation request,
-// including tiny objects packed into an existing block.
+// including tiny objects packed into an existing block. size is the span's
+// element size, which includes any inline GC header and allocator rounding.
 func (c *typeAllocStats) recordTypeAlloc(typ *_type, sliceBacking bool, size uintptr) {
 	index := int(typeAllocIndex(typ))
 	if sliceBacking {

@@ -6,26 +6,30 @@
 
 package runtime
 
-import "internal/abi"
+import (
+	"internal/abi"
+	"unsafe"
+)
 
 var TypeAllocIndex = typeAllocIndex
 var TypeAllocGoBytes = gobytes
 
 func TypeAllocHchanIndex() uint32 { return typeAllocIndex(abi.TypeFor[hchan]()) }
 
-func TypeAllocTotal(index uint32) uint64 { return typeAllocTotal(index, false) }
+func TypeAllocTotal(index uint32) uint64 { return typeAllocTotal(index, 0) }
 
-func TypeAllocSliceTotal(index uint32) uint64 { return typeAllocTotal(index, true) }
+func TypeAllocSliceTotal(index uint32) uint64 { return typeAllocTotal(index, 1) }
 
-func typeAllocTotal(index uint32, sliceBacking bool) uint64 {
+func TypeAllocObjectBytes(index uint32) uint64 { return typeAllocTotal(index, 2) }
+
+func TypeAllocSliceBytes(index uint32) uint64 { return typeAllocTotal(index, 3) }
+
+func typeAllocTotal(index uint32, group int) uint64 {
 	stw := stopTheWorld(stwForTestReadMemStatsSlow)
 	var total uint64
 	for _, pp := range allp {
 		counts := pp.mcache.typeAllocStats.counts
-		offset := int(index)
-		if sliceBacking {
-			offset += len(counts) / 4
-		}
+		offset := group*(len(counts)/4) + int(index)
 		total += counts[offset]
 	}
 	startTheWorld(stw)
@@ -43,3 +47,7 @@ func TypeAllocBuildInterfaceSwitchCache() *abi.InterfaceSwitchCache {
 func TypeAllocItabTableIndex() uint32 { return typeAllocIndex(abi.TypeFor[itabTableType]()) }
 
 func TypeAllocNewItabTable() { newItabTable(2 * itabInitSize) }
+
+func TypeAllocSlotSize(p unsafe.Pointer) uint64 {
+	return uint64(spanOfHeap(uintptr(p)).elemsize)
+}

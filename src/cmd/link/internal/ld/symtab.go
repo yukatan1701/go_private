@@ -520,12 +520,6 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 	nsym := loader.Sym(ldr.NSym())
 	symGroupType := make([]sym.SymKind, nsym)
 	var typeCount int
-	var classSizes []byte
-	if *flagDebugTypes == 4 {
-		if table := ldr.Lookup("runtime.class_to_size", 0); table != 0 {
-			classSizes = ldr.Data(table)
-		}
-	}
 	if buildcfg.Experiment.TypeAlloc && ctxt.BuildMode != BuildModePlugin && !ctxt.linkShared {
 		ctxt.typeAllocIndices = make(map[loader.Sym]uint32)
 	}
@@ -601,8 +595,7 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 					if *flagDebugTypes == 4 {
 						size := decodetypeSize(ctxt.Arch, data)
 						pointers := decodetypePtrdata(ctxt.Arch, data) != 0
-						class := ctxt.typeSpanClass(classSizes, size, pointers)
-						fmt.Printf("index=%d hash=0x%08x size=%d spanclass=%d %s\n", typeCount, hash, size, class, name)
+						fmt.Printf("index=%d hash=0x%08x size=%d pointers=%t %s\n", typeCount, hash, size, pointers, name)
 					} else if *flagDebugTypes == 3 {
 						fmt.Printf("0x%08x %s pointers=%t\n", hash, name, decodetypePtrdata(ctxt.Arch, data) != 0)
 					} else {
@@ -946,37 +939,4 @@ func mangleABIName(ctxt *Link, ldr *loader.Loader, x loader.Sym, name string) st
 	}
 
 	return name
-}
-
-// typeSpanClass models runtime.mallocgc for a single value of the given type.
-// It returns -1 for zero-sized types or when the target's table is unavailable.
-func (ctxt *Link) typeSpanClass(table []byte, size int64, pointers bool) int {
-	if size == 0 || len(table) < 2 {
-		return -1
-	}
-	// Match runtime.makeSpanClass. Large objects use size class zero.
-	noscan := 0
-	if !pointers {
-		noscan = 1
-	}
-	const mallocHeaderSize = 8
-	maxSmall := int64(ctxt.Arch.ByteOrder.Uint16(table[len(table)-2:]))
-	if size > maxSmall-mallocHeaderSize {
-		return noscan
-	}
-	// The tiny allocator packs pointer-free objects into 16-byte blocks.
-	if !pointers && size < 16 {
-		size = 16
-	}
-	// See runtime.heapBitsInSpan and runtime.minSizeForMallocHeader.
-	ptrSize := int64(ctxt.Arch.PtrSize)
-	if pointers && size > ptrSize*ptrSize*8 {
-		size += mallocHeaderSize
-	}
-	for i := 1; i < len(table)/2; i++ {
-		if int64(ctxt.Arch.ByteOrder.Uint16(table[2*i:])) >= size {
-			return i<<1 | noscan
-		}
-	}
-	return -1
 }

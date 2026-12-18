@@ -13,9 +13,9 @@ import (
 )
 
 const mapping = `# sample
-index=1 hash=0x12345678 pointers=false size=8 sizeclass=2 type:struct { A int }
-index=2 hash=0x12345678 pointers=true type:*main.T
-index=3 hash=0x00000000 size=8 spanclass=5 type:int
+index=1 hash=0x12345678 size=8 pointers=false type:struct { A int }
+index=2 hash=0x12345678 size=8 pointers=true type:*main.T
+index=3 hash=0x00000000 size=8 pointers=false type:int
 Go type descriptors: 3
 `
 
@@ -28,7 +28,7 @@ func TestReport(t *testing.T) {
 	if err := report(&out, strings.NewReader(mapping), &dump); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"ALLOCATIONS INDEX HASH SIZE SPANCLASS TYPE", "10 2 0x12345678 - - *main.T", "5 0 - - - <unknown>", "5 1 0x12345678 8 5 struct { A int }", "0 3 0x00000000 8 5 int"}
+	want := []string{"ALLOCATIONS INDEX HASH SIZE POINTERS TYPE", "10 2 0x12345678 8 true *main.T", "5 0 - - - <unknown>", "5 1 0x12345678 8 false struct { A int }", "0 3 0x00000000 8 false int"}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(lines) != len(want) {
 		t.Fatal(out.String())
@@ -70,11 +70,11 @@ func TestReportSliceBacking(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"ALLOCATIONS OBJECTS SLICE_BACKING INDEX HASH SIZE SPANCLASS TYPE",
-		"19 10 9 2 0x12345678 - - *main.T",
-		"7 5 2 1 0x12345678 8 5 struct { A int }",
+		"ALLOCATIONS OBJECTS SLICE_BACKING INDEX HASH SIZE POINTERS TYPE",
+		"19 10 9 2 0x12345678 8 true *main.T",
+		"7 5 2 1 0x12345678 8 false struct { A int }",
 		"5 1 4 0 - - - <unknown>",
-		"0 0 0 3 0x00000000 8 5 int",
+		"0 0 0 3 0x00000000 8 false int",
 	}
 	got := strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(got) != len(want) {
@@ -100,11 +100,11 @@ func TestReportAllocatedBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	header, rest, _ := strings.Cut(out.String(), "\n")
-	if got := strings.Join(strings.Fields(header), " "); got != "ALLOCATIONS OBJECTS SLICE_BACKING BYTES OBJECT_BYTES SLICE_BACKING_BYTES INDEX HASH SIZE SPANCLASS TYPE" {
+	if got := strings.Join(strings.Fields(header), " "); got != "ALLOCATIONS OBJECTS SLICE_BACKING BYTES OBJECT_BYTES SLICE_BACKING_BYTES INDEX HASH SIZE POINTERS TYPE" {
 		t.Errorf("unexpected header %q", got)
 	}
 	line, _, _ := strings.Cut(rest, "\n")
-	if got := strings.Join(strings.Fields(line), " "); got != "6 3 3 136 24 112 1 0x12345678 8 5 struct { A int }" {
+	if got := strings.Join(strings.Fields(line), " "); got != "6 3 3 136 24 112 1 0x12345678 8 false struct { A int }" {
 		t.Errorf("unexpected report row %q", got)
 	}
 }

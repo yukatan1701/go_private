@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"runtime"
 	"testing"
+	"unsafe"
 )
 
 func TestTypeAlloc(t *testing.T) {
@@ -277,5 +278,60 @@ func TestTypeAllocObjectAndSlice(t *testing.T) {
 	}
 	if got := runtime.TypeAllocSliceTotal(headerIndex) - headerBackingBefore; got != 0 {
 		t.Errorf("slice header backing: got %d allocations, want 0", got)
+	}
+}
+
+func TestTypeAllocSlotBytes(t *testing.T) {
+	type tiny byte
+	type noscan [33]byte
+	type scan struct {
+		p *int
+		b byte
+	}
+	type header [128]*int
+
+	for _, test := range []struct {
+		typ reflect.Type
+		run func() unsafe.Pointer
+	}{
+		{reflect.TypeFor[tiny](), func() unsafe.Pointer {
+			p := new(tiny)
+			typeAllocChanSink = p
+			return unsafe.Pointer(p)
+		}},
+		{reflect.TypeFor[noscan](), func() unsafe.Pointer {
+			p := new(noscan)
+			typeAllocChanSink = p
+			return unsafe.Pointer(p)
+		}},
+		{reflect.TypeFor[scan](), func() unsafe.Pointer {
+			p := new(scan)
+			typeAllocChanSink = p
+			return unsafe.Pointer(p)
+		}},
+		{reflect.TypeFor[header](), func() unsafe.Pointer {
+			p := new(header)
+			typeAllocChanSink = p
+			return unsafe.Pointer(p)
+		}},
+	} {
+		index := runtime.TypeAllocIndex((*abi.Type)(reflect.ValueOf(test.typ).UnsafePointer()))
+		before := runtime.TypeAllocObjectBytes(index)
+		first, second := test.run(), test.run()
+		want := runtime.TypeAllocSlotSize(first) + runtime.TypeAllocSlotSize(second)
+		if got := runtime.TypeAllocObjectBytes(index) - before; got != want {
+			t.Errorf("%v object bytes: got %d, want %d", test.typ, got, want)
+		}
+	}
+
+	index := runtime.TypeAllocIndex(abi.TypeFor[header]())
+	before := runtime.TypeAllocSliceBytes(index)
+	small := make([]header, 1, 2)
+	large := make([]header, 1, 129)
+	typeAllocChanSink = small
+	typeAllocChanSink = large
+	want := runtime.TypeAllocSlotSize(unsafe.Pointer(&small[0])) + runtime.TypeAllocSlotSize(unsafe.Pointer(&large[0]))
+	if got := runtime.TypeAllocSliceBytes(index) - before; got != want {
+		t.Errorf("slice backing bytes: got %d, want %d", got, want)
 	}
 }
