@@ -601,8 +601,8 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 					if *flagDebugTypes == 4 {
 						size := decodetypeSize(ctxt.Arch, data)
 						pointers := decodetypePtrdata(ctxt.Arch, data) != 0
-						class := ctxt.typeSizeClass(classSizes, size, pointers)
-						fmt.Printf("index=%d hash=0x%08x pointers=%t size=%d sizeclass=%d %s\n", typeCount, hash, pointers, size, class, name)
+						class := ctxt.typeSpanClass(classSizes, size, pointers)
+						fmt.Printf("index=%d hash=0x%08x size=%d spanclass=%d %s\n", typeCount, hash, size, class, name)
 					} else if *flagDebugTypes == 3 {
 						fmt.Printf("0x%08x %s pointers=%t\n", hash, name, decodetypePtrdata(ctxt.Arch, data) != 0)
 					} else {
@@ -948,19 +948,21 @@ func mangleABIName(ctxt *Link, ldr *loader.Loader, x loader.Sym, name string) st
 	return name
 }
 
-// typeSizeClass models runtime.mallocgc for a single value of the given type.
-// Class zero means no small-object class. A shared runtime may supply no table.
-func (ctxt *Link) typeSizeClass(table []byte, size int64, pointers bool) int {
-	if size == 0 {
-		return 0
-	}
-	if len(table) < 2 {
+// typeSpanClass models runtime.mallocgc for a single value of the given type.
+// It returns -1 for zero-sized types or when the target's table is unavailable.
+func (ctxt *Link) typeSpanClass(table []byte, size int64, pointers bool) int {
+	if size == 0 || len(table) < 2 {
 		return -1
+	}
+	// Match runtime.makeSpanClass. Large objects use size class zero.
+	noscan := 0
+	if !pointers {
+		noscan = 1
 	}
 	const mallocHeaderSize = 8
 	maxSmall := int64(ctxt.Arch.ByteOrder.Uint16(table[len(table)-2:]))
 	if size > maxSmall-mallocHeaderSize {
-		return 0
+		return noscan
 	}
 	// The tiny allocator packs pointer-free objects into 16-byte blocks.
 	if !pointers && size < 16 {
@@ -973,8 +975,8 @@ func (ctxt *Link) typeSizeClass(table []byte, size int64, pointers bool) int {
 	}
 	for i := 1; i < len(table)/2; i++ {
 		if int64(ctxt.Arch.ByteOrder.Uint16(table[2*i:])) >= size {
-			return i
+			return i<<1 | noscan
 		}
 	}
-	return 0
+	return -1
 }

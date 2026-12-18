@@ -15,7 +15,7 @@ import (
 const mapping = `# sample
 index=1 hash=0x12345678 pointers=false size=8 sizeclass=2 type:struct { A int }
 index=2 hash=0x12345678 pointers=true type:*main.T
-index=3 hash=0x00000000 pointers=false type:int
+index=3 hash=0x00000000 size=8 spanclass=5 type:int
 Go type descriptors: 3
 `
 
@@ -28,7 +28,7 @@ func TestReport(t *testing.T) {
 	if err := report(&out, strings.NewReader(mapping), &dump); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"ALLOCATIONS INDEX HASH TYPE", "10 2 0x12345678 *main.T", "5 0 - <unknown>", "5 1 0x12345678 struct { A int }", "0 3 0x00000000 int"}
+	want := []string{"ALLOCATIONS INDEX HASH SIZE SPANCLASS TYPE", "10 2 0x12345678 - - *main.T", "5 0 - - - <unknown>", "5 1 0x12345678 8 5 struct { A int }", "0 3 0x00000000 8 5 int"}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(lines) != len(want) {
 		t.Fatal(out.String())
@@ -70,11 +70,11 @@ func TestReportSliceBacking(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"ALLOCATIONS OBJECTS SLICE_BACKING INDEX HASH TYPE",
-		"19 10 9 2 0x12345678 *main.T",
-		"7 5 2 1 0x12345678 struct { A int }",
-		"5 1 4 0 - <unknown>",
-		"0 0 0 3 0x00000000 int",
+		"ALLOCATIONS OBJECTS SLICE_BACKING INDEX HASH SIZE SPANCLASS TYPE",
+		"19 10 9 2 0x12345678 - - *main.T",
+		"7 5 2 1 0x12345678 8 5 struct { A int }",
+		"5 1 4 0 - - - <unknown>",
+		"0 0 0 3 0x00000000 8 5 int",
 	}
 	got := strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(got) != len(want) {
