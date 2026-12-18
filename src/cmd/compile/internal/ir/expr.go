@@ -231,7 +231,7 @@ type ClosureExpr struct {
 type CompLitExpr struct {
 	miniExpr
 	List     Nodes // initialized values
-	RType    Node  `mknode:"-"` // *runtime._type for OMAPLIT map types
+	RType    Node  `mknode:"-"` // *runtime._type for the map type or slice element type
 	Prealloc *Name
 	// For OSLICELIT, Len is the backing array length.
 	// For OMAPLIT, Len is the number of entries that we've removed from List and

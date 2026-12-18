@@ -85,6 +85,7 @@ package runtime
 import (
 	"internal/abi"
 	"internal/goarch"
+	"internal/goexperiment"
 	"internal/runtime/atomic"
 	"internal/runtime/math"
 	"internal/runtime/sys"
@@ -462,6 +463,9 @@ func (s *mspan) userArenaNextFree(typ *_type, cap int) unsafe.Pointer {
 		// Redirect allocations that don't fit into a chunk well directly
 		// from the heap.
 		if cap >= 0 {
+			if goexperiment.TypeAlloc {
+				return mallocgcSlice(arrayAllocSize(typ, cap), typ, true)
+			}
 			return newarray(typ, cap)
 		}
 		return newobject(typ)
@@ -802,7 +806,7 @@ func newUserArenaChunk() (unsafe.Pointer, *mspan) {
 		if rate != 1 && int64(userArenaChunkBytes) < c.nextSample {
 			c.nextSample -= int64(userArenaChunkBytes)
 		} else {
-			profilealloc(mp, unsafe.Pointer(span.base()), userArenaChunkBytes)
+			profilealloc(mp, unsafe.Pointer(span.base()), userArenaChunkBytes, 0)
 		}
 	}
 	mp.mallocing = 0

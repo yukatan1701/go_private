@@ -29,6 +29,7 @@ var runtimeDecls = [...]struct {
 }{
 	{"newobject", funcTag, 4},
 	{"mallocgc", funcTag, 8},
+	{"mallocgcSlice", funcTag, 8},
 	{"panicdivide", funcTag, 9},
 	{"panicshift", funcTag, 9},
 	{"panicmakeslicelen", funcTag, 9},

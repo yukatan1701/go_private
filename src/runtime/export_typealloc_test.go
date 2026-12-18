@@ -13,11 +13,20 @@ var TypeAllocGoBytes = gobytes
 
 func TypeAllocHchanIndex() uint32 { return typeAllocIndex(abi.TypeFor[hchan]()) }
 
-func TypeAllocTotal(index uint32) uint64 {
+func TypeAllocTotal(index uint32) uint64 { return typeAllocTotal(index, false) }
+
+func TypeAllocSliceTotal(index uint32) uint64 { return typeAllocTotal(index, true) }
+
+func typeAllocTotal(index uint32, sliceBacking bool) uint64 {
 	stw := stopTheWorld(stwForTestReadMemStatsSlow)
 	var total uint64
 	for _, pp := range allp {
-		total += pp.mcache.typeAllocStats.counts[index]
+		counts := pp.mcache.typeAllocStats.counts
+		offset := int(index)
+		if sliceBacking {
+			offset += len(counts) / 2
+		}
+		total += counts[offset]
 	}
 	startTheWorld(stw)
 	return total

@@ -2355,6 +2355,9 @@ func (w *writer) compLit(lit *syntax.CompositeLit) {
 		keyType, elemType = typ.Key(), typ.Elem()
 	case *types2.Slice:
 		elemType = typ.Elem()
+		if buildcfg.Experiment.TypeAlloc {
+			w.rtype(elemType)
+		}
 	case *types2.Struct:
 		structType = typ
 	}

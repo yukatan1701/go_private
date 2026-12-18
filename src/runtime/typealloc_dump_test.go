@@ -19,16 +19,20 @@ import (
 
 type typeAllocObject [32]byte
 
-var typeAllocSink *typeAllocObject
+var (
+	typeAllocSink          *typeAllocObject
+	typeAllocSliceDumpSink []typeAllocObject
+)
 
 func TestTypeAllocDump(t *testing.T) {
 	if mode := os.Getenv("GO_TYPEALLOC_CHILD"); mode != "" {
 		typeAllocSink = new(typeAllocObject)
+		typeAllocSliceDumpSink = make([]typeAllocObject, 1)
 		if mode == "timed" {
 			// Wait for the delayed reset to discard the first allocation.
 			index := abi.TypeFor[typeAllocObject]().Index[0]
 			deadline := time.Now().Add(10 * time.Second)
-			for runtime.TypeAllocTotal(index) != 0 {
+			for runtime.TypeAllocTotal(index) != 0 || runtime.TypeAllocSliceTotal(index) != 0 {
 				if time.Now().After(deadline) {
 					t.Fatal("timed out waiting for the counter reset")
 				}
@@ -36,6 +40,7 @@ func TestTypeAllocDump(t *testing.T) {
 			}
 			for range 7 {
 				typeAllocSink = new(typeAllocObject)
+				typeAllocSliceDumpSink = make([]typeAllocObject, 1)
 			}
 			for {
 				if _, err := os.Stat("typealloc.bin"); err == nil {
@@ -46,6 +51,7 @@ func TestTypeAllocDump(t *testing.T) {
 				time.Sleep(20 * time.Millisecond)
 			}
 			typeAllocSink = new(typeAllocObject)
+			typeAllocSliceDumpSink = make([]typeAllocObject, 1)
 		}
 		return
 	}
@@ -77,21 +83,22 @@ func TestTypeAllocDump(t *testing.T) {
 			}
 			ps := binary.LittleEndian.Uint64(data)
 			data = data[8:]
-			var sum uint64
+			var objects, sliceBacking uint64
 			for range ps {
 				if len(data) < 8 {
 					t.Fatal("missing row")
 				}
 				n := binary.LittleEndian.Uint64(data)
 				data = data[8:]
-				if index >= n || n > uint64(len(data)/8) {
+				if n%2 != 0 || index >= n/2 || n > uint64(len(data)/8) {
 					t.Fatal("invalid counter row")
 				}
-				sum += binary.LittleEndian.Uint64(data[index*8:])
+				objects += binary.LittleEndian.Uint64(data[index*8:])
+				sliceBacking += binary.LittleEndian.Uint64(data[(n/2+index)*8:])
 				data = data[n*8:]
 			}
-			if len(data) != 0 || sum != tc.want {
-				t.Fatalf("got %d allocations and %d trailing bytes, want %d allocations", sum, len(data), tc.want)
+			if len(data) != 0 || objects != tc.want || sliceBacking != tc.want {
+				t.Fatalf("got %d object allocations, %d slice backing allocations, and %d trailing bytes, want %d of each allocation kind", objects, sliceBacking, len(data), tc.want)
 			}
 		})
 	}

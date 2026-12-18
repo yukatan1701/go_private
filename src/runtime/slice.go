@@ -63,13 +63,13 @@ func makeslicecopy(et *_type, tolen int, fromlen int, from unsafe.Pointer) unsaf
 
 	var to unsafe.Pointer
 	if !et.Pointers() {
-		to = mallocgc(tomem, noscanAllocType(et), false)
+		to = mallocgcSlice(tomem, noscanAllocType(et), false)
 		if copymem < tomem {
 			memclrNoHeapPointers(add(to, copymem), tomem-copymem)
 		}
 	} else {
 		// Note: can't use rawmem (which avoids zeroing of memory), because then GC can scan uninitialized memory.
-		to = mallocgc(tomem, et, true)
+		to = mallocgcSlice(tomem, et, true)
 		if copymem > 0 && writeBarrier.enabled {
 			// Only shade the pointers in old.array since we know the destination slice to
 			// only contains nil pointers because it has been cleared during alloc.
@@ -122,7 +122,7 @@ func makeslice(et *_type, len, cap int) unsafe.Pointer {
 		panicmakeslicecap()
 	}
 
-	return mallocgc(mem, et, true)
+	return mallocgcSlice(mem, et, true)
 }
 
 func makeslice64(et *_type, len64, cap64 int64) unsafe.Pointer {
@@ -270,7 +270,7 @@ func growslice(oldPtr unsafe.Pointer, newLen, oldCap, num int, et *_type) slice 
 
 	var p unsafe.Pointer
 	if !et.Pointers() {
-		p = mallocgc(capmem, noscanAllocType(et), false)
+		p = mallocgcSlice(capmem, noscanAllocType(et), false)
 		// The append() that calls growslice is going to overwrite from oldLen to newLen.
 		// Only clear the part that will not be overwritten.
 		// The reflect_growslice() that calls growslice will manually clear
@@ -278,7 +278,7 @@ func growslice(oldPtr unsafe.Pointer, newLen, oldCap, num int, et *_type) slice 
 		memclrNoHeapPointers(add(p, newlenmem), capmem-newlenmem)
 	} else {
 		// Note: can't use rawmem (which avoids zeroing of memory), because then GC can scan uninitialized memory.
-		p = mallocgc(capmem, et, true)
+		p = mallocgcSlice(capmem, et, true)
 		if lenmem > 0 && writeBarrier.enabled {
 			// Only shade the pointers in oldPtr since we know the destination slice p
 			// only contains nil pointers because it has been cleared during alloc.
@@ -406,5 +406,5 @@ func bytealg_MakeNoZero(len int) []byte {
 		panicmakeslicelen()
 	}
 	cap := roundupsize(uintptr(len), true)
-	return unsafe.Slice((*byte)(mallocgc(uintptr(cap), noscanAllocType(abi.TypeFor[byte]()), false)), cap)[:len]
+	return unsafe.Slice((*byte)(mallocgcSlice(uintptr(cap), noscanAllocType(abi.TypeFor[byte]()), false)), cap)[:len]
 }

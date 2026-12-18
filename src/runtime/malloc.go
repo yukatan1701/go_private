@@ -1010,6 +1010,15 @@ const doubleCheckMalloc = false
 //
 //go:linkname mallocgc
 func mallocgc(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
+	return mallocgcWithKind(size, typ, needzero, false)
+}
+
+// mallocgcSlice allocates backing storage described by its element type.
+func mallocgcSlice(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
+	return mallocgcWithKind(size, typ, needzero, goexperiment.TypeAlloc)
+}
+
+func mallocgcWithKind(size uintptr, typ *_type, needzero, sliceBacking bool) unsafe.Pointer {
 	if doubleCheckMalloc {
 		if gcphase == _GCmarktermination {
 			throw("mallocgc called with gcphase == _GCmarktermination")
@@ -1068,17 +1077,17 @@ func mallocgc(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
 	if size <= maxSmallSize-mallocHeaderSize {
 		if typ == nil || !typ.Pointers() {
 			if size < maxTinySize {
-				x, elemsize = mallocgcTiny(size, typ, needzero, allocType)
+				x, elemsize = mallocgcTiny(size, typ, needzero, allocType, sliceBacking)
 			} else {
-				x, elemsize = mallocgcSmallNoscan(size, typ, needzero, allocType)
+				x, elemsize = mallocgcSmallNoscan(size, typ, needzero, allocType, sliceBacking)
 			}
 		} else if heapBitsInSpan(size) {
-			x, elemsize = mallocgcSmallScanNoHeader(size, typ, needzero)
+			x, elemsize = mallocgcSmallScanNoHeader(size, typ, needzero, sliceBacking)
 		} else {
-			x, elemsize = mallocgcSmallScanHeader(size, typ, needzero)
+			x, elemsize = mallocgcSmallScanHeader(size, typ, needzero, sliceBacking)
 		}
 	} else {
-		x, elemsize = mallocgcLarge(size, typ, needzero, allocType)
+		x, elemsize = mallocgcLarge(size, typ, needzero, allocType, sliceBacking)
 	}
 
 	// Notify sanitizers, if enabled.
@@ -1113,7 +1122,7 @@ func mallocgc(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
 	return x
 }
 
-func mallocgcTiny(size uintptr, typ *_type, needzero bool, allocType *_type) (unsafe.Pointer, uintptr) {
+func mallocgcTiny(size uintptr, typ *_type, needzero bool, allocType *_type, sliceBacking bool) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1159,7 +1168,7 @@ func mallocgcTiny(size uintptr, typ *_type, needzero bool, allocType *_type) (un
 	// the allocator reduces number of allocations by ~12% and
 	// reduces heap size by ~20%.
 	c := getMCache(mp)
-	c.recordTypeAlloc(allocType)
+	c.recordTypeAlloc(allocType, sliceBacking)
 	off := c.tinyoffset
 	// Align tiny pointer for required (conservative) alignment.
 	if size&7 == 0 {
@@ -1241,7 +1250,7 @@ func mallocgcTiny(size uintptr, typ *_type, needzero bool, allocType *_type) (un
 	// using the whole allocation slot.
 	c.nextSample -= int64(span.elemsize)
 	if c.nextSample < 0 || MemProfileRate != c.memProfRate {
-		profilealloc(mp, x, span.elemsize)
+		profilealloc(mp, x, span.elemsize, 1)
 	}
 	mp.mallocing = 0
 	releasem(mp)
@@ -1270,7 +1279,7 @@ func mallocgcTiny(size uintptr, typ *_type, needzero bool, allocType *_type) (un
 	return x, span.elemsize
 }
 
-func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool, allocType *_type) (unsafe.Pointer, uintptr) {
+func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool, allocType *_type, sliceBacking bool) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1288,7 +1297,7 @@ func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool, allocType *_ty
 
 	checkGCTrigger := false
 	c := getMCache(mp)
-	c.recordTypeAlloc(allocType)
+	c.recordTypeAlloc(allocType, sliceBacking)
 	var sizeclass uint8
 	if size <= smallSizeMax-8 {
 		sizeclass = size_to_class8[divRoundUp(size, smallSizeDiv)]
@@ -1344,7 +1353,7 @@ func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool, allocType *_ty
 	// using the whole allocation slot.
 	c.nextSample -= int64(size)
 	if c.nextSample < 0 || MemProfileRate != c.memProfRate {
-		profilealloc(mp, x, size)
+		profilealloc(mp, x, size, 1)
 	}
 	mp.mallocing = 0
 	releasem(mp)
@@ -1357,7 +1366,7 @@ func mallocgcSmallNoscan(size uintptr, typ *_type, needzero bool, allocType *_ty
 	return x, size
 }
 
-func mallocgcSmallScanNoHeader(size uintptr, typ *_type, needzero bool) (unsafe.Pointer, uintptr) {
+func mallocgcSmallScanNoHeader(size uintptr, typ *_type, needzero bool, sliceBacking bool) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1378,7 +1387,7 @@ func mallocgcSmallScanNoHeader(size uintptr, typ *_type, needzero bool) (unsafe.
 
 	checkGCTrigger := false
 	c := getMCache(mp)
-	c.recordTypeAlloc(typ)
+	c.recordTypeAlloc(typ, sliceBacking)
 	sizeclass := size_to_class8[divRoundUp(size, smallSizeDiv)]
 	spc := makeSpanClass(sizeclass, false)
 	span := c.alloc[spc]
@@ -1436,7 +1445,7 @@ func mallocgcSmallScanNoHeader(size uintptr, typ *_type, needzero bool) (unsafe.
 	// using the whole allocation slot.
 	c.nextSample -= int64(size)
 	if c.nextSample < 0 || MemProfileRate != c.memProfRate {
-		profilealloc(mp, x, size)
+		profilealloc(mp, x, size, 1)
 	}
 	mp.mallocing = 0
 	releasem(mp)
@@ -1449,7 +1458,7 @@ func mallocgcSmallScanNoHeader(size uintptr, typ *_type, needzero bool) (unsafe.
 	return x, size
 }
 
-func mallocgcSmallScanHeader(size uintptr, typ *_type, needzero bool) (unsafe.Pointer, uintptr) {
+func mallocgcSmallScanHeader(size uintptr, typ *_type, needzero bool, sliceBacking bool) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1470,7 +1479,7 @@ func mallocgcSmallScanHeader(size uintptr, typ *_type, needzero bool) (unsafe.Po
 
 	checkGCTrigger := false
 	c := getMCache(mp)
-	c.recordTypeAlloc(typ)
+	c.recordTypeAlloc(typ, sliceBacking)
 	size += mallocHeaderSize
 	var sizeclass uint8
 	if size <= smallSizeMax-8 {
@@ -1530,7 +1539,7 @@ func mallocgcSmallScanHeader(size uintptr, typ *_type, needzero bool) (unsafe.Po
 	// using the whole allocation slot.
 	c.nextSample -= int64(size)
 	if c.nextSample < 0 || MemProfileRate != c.memProfRate {
-		profilealloc(mp, x, size)
+		profilealloc(mp, x, size, 1)
 	}
 	mp.mallocing = 0
 	releasem(mp)
@@ -1543,7 +1552,7 @@ func mallocgcSmallScanHeader(size uintptr, typ *_type, needzero bool) (unsafe.Po
 	return x, size
 }
 
-func mallocgcLarge(size uintptr, typ *_type, needzero bool, allocType *_type) (unsafe.Pointer, uintptr) {
+func mallocgcLarge(size uintptr, typ *_type, needzero bool, allocType *_type, sliceBacking bool) (unsafe.Pointer, uintptr) {
 	// Set mp.mallocing to keep from being preempted by GC.
 	mp := acquirem()
 	if doubleCheckMalloc {
@@ -1557,7 +1566,7 @@ func mallocgcLarge(size uintptr, typ *_type, needzero bool, allocType *_type) (u
 	mp.mallocing = 1
 
 	c := getMCache(mp)
-	c.recordTypeAlloc(allocType)
+	c.recordTypeAlloc(allocType, sliceBacking)
 	// For large allocations, keep track of zeroed state so that
 	// bulk zeroing can be happen later in a preemptible context.
 	span := c.allocLarge(size, typ == nil || !typ.Pointers())
@@ -1605,7 +1614,7 @@ func mallocgcLarge(size uintptr, typ *_type, needzero bool, allocType *_type) (u
 	// using the whole allocation slot.
 	c.nextSample -= int64(size)
 	if c.nextSample < 0 || MemProfileRate != c.memProfRate {
-		profilealloc(mp, x, size)
+		profilealloc(mp, x, size, 1)
 	}
 	mp.mallocing = 0
 	releasem(mp)
@@ -1789,14 +1798,18 @@ func reflectlite_unsafe_New(typ *_type) unsafe.Pointer {
 //
 //go:linkname newarray
 func newarray(typ *_type, n int) unsafe.Pointer {
+	return mallocgc(arrayAllocSize(typ, n), typ, true)
+}
+
+func arrayAllocSize(typ *_type, n int) uintptr {
 	if n == 1 {
-		return mallocgc(typ.Size_, typ, true)
+		return typ.Size_
 	}
 	mem, overflow := math.MulUintptr(typ.Size_, uintptr(n))
 	if overflow || mem > maxAlloc || n < 0 {
 		panic(plainError("runtime: allocation size out of range"))
 	}
-	return mallocgc(mem, typ, true)
+	return mem
 }
 
 // reflect_unsafe_NewArray is meant for package reflect,
@@ -1815,6 +1828,9 @@ func newarray(typ *_type, n int) unsafe.Pointer {
 //
 //go:linkname reflect_unsafe_NewArray reflect.unsafe_NewArray
 func reflect_unsafe_NewArray(typ *_type, n int) unsafe.Pointer {
+	if goexperiment.TypeAlloc {
+		return mallocgcSlice(arrayAllocSize(typ, n), typ, true)
+	}
 	return newarray(typ, n)
 }
 
@@ -1826,15 +1842,16 @@ func maps_newarray(typ *_type, n int) unsafe.Pointer {
 // profilealloc resets the current mcache's nextSample counter and
 // records a memory profile sample.
 //
-// The caller must be non-preemptible and have a P.
-func profilealloc(mp *m, x unsafe.Pointer, size uintptr) {
+// The caller must be non-preemptible and have a P. extraSkip accounts for
+// additional allocator frames between the caller and the allocation site.
+func profilealloc(mp *m, x unsafe.Pointer, size uintptr, extraSkip int) {
 	c := getMCache(mp)
 	if c == nil {
 		throw("profilealloc called without a P or outside bootstrapping")
 	}
 	c.memProfRate = MemProfileRate
 	c.nextSample = nextSample()
-	mProf_Malloc(mp, x, size)
+	mProf_Malloc(mp, x, size, extraSkip)
 }
 
 // nextSample returns the next sampling point for heap profiling. The goal is

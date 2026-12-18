@@ -24,8 +24,10 @@ func typeAllocSnapshot(buf []uint64, reset bool) []uint64
 
 // WriteTypeAlloc collects allocation requests for d and writes little-endian
 // uint64 values: the P count, then for each P its counter count and counters
-// in linker index order. Index zero counts unknown types. Closing done during
-// collection cancels the request without writing a profile.
+// in linker index order. Each P's counters contain a group for object
+// allocations followed by a group for slice backing allocations. Each group
+// starts with index zero for unknown types. Closing done during collection
+// cancels the request without writing a profile.
 func WriteTypeAlloc(w io.Writer, d time.Duration, done <-chan struct{}) error {
 	if !typeAllocMu.TryLock() {
 		return ErrTypeAllocBusy

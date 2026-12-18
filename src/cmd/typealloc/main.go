@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Command typealloc reports allocation counts by type across all Ps.
+// Command typealloc reports object and slice backing allocation counts by type across all Ps.
 //
 // Usage:
 //
@@ -60,6 +60,7 @@ type entry struct {
 	index      int
 	hash, name string
 	count      uint64
+	sliceCount uint64
 }
 
 var descriptor = regexp.MustCompile(`^index=([0-9]+) hash=(0x[0-9a-fA-F]{8}) pointers=(true|false)(?: size=[0-9]+ sizeclass=-?[0-9]+)? type:(.+)$`)
@@ -94,41 +95,59 @@ func readTypes(r io.Reader) ([]entry, error) {
 	return entries, nil
 }
 
-func readCounts(r io.Reader, entries []entry) error {
+func readCounts(r io.Reader, entries []entry) (split bool, err error) {
 	var ps uint64
 	if err := binary.Read(r, binary.LittleEndian, &ps); err != nil {
-		return fmt.Errorf("reading P count: %w", err)
+		return false, fmt.Errorf("reading P count: %w", err)
 	}
 	if ps == 0 {
-		return fmt.Errorf("empty snapshot: zero Ps")
+		return false, fmt.Errorf("empty snapshot: zero Ps")
 	}
-	row := make([]uint64, len(entries))
+	var row []uint64
 	for p := range ps {
 		var n uint64
 		if err := binary.Read(r, binary.LittleEndian, &n); err != nil {
-			return fmt.Errorf("reading P %d counter count: %w", p, err)
+			return false, fmt.Errorf("reading P %d counter count: %w", p, err)
 		}
-		if n != uint64(len(entries)) {
-			return fmt.Errorf("P %d has %d counters, expected %d including index zero", p, n, len(entries))
+		if p == 0 {
+			switch n {
+			case uint64(len(entries)):
+			case 2 * uint64(len(entries)):
+				split = true
+			default:
+				return false, fmt.Errorf("P %d has %d counters, expected %d or %d including index zero", p, n, len(entries), 2*uint64(len(entries)))
+			}
+			row = make([]uint64, int(n))
+		}
+		if n != uint64(len(row)) {
+			return false, fmt.Errorf("P %d has %d counters, expected %d", p, n, len(row))
 		}
 		if err := binary.Read(r, binary.LittleEndian, row); err != nil {
-			return fmt.Errorf("reading P %d counters: %w", p, err)
+			return false, fmt.Errorf("reading P %d counters: %w", p, err)
 		}
-		for i, count := range row {
-			entries[i].count += count
-			if entries[i].count < count {
-				return fmt.Errorf("allocation count overflow at index %d", i)
+		for i, count := range row[:len(entries)] {
+			e := &entries[i]
+			e.count += count
+			if e.count < count {
+				return false, fmt.Errorf("allocation count overflow at index %d", i)
+			}
+			if split {
+				sliceCount := row[len(entries)+i]
+				e.sliceCount += sliceCount
+				if e.sliceCount < sliceCount || e.count+e.sliceCount < e.count {
+					return false, fmt.Errorf("allocation count overflow at index %d", i)
+				}
 			}
 		}
 	}
 	var extra [1]byte
 	if _, err := io.ReadFull(r, extra[:]); err != io.EOF {
 		if err != nil {
-			return err
+			return false, err
 		}
-		return fmt.Errorf("trailing data after %d Ps", ps)
+		return false, fmt.Errorf("trailing data after %d Ps", ps)
 	}
-	return nil
+	return split, nil
 }
 
 func report(out io.Writer, types, dump io.Reader) error {
@@ -136,14 +155,22 @@ func report(out io.Writer, types, dump io.Reader) error {
 	if err != nil {
 		return err
 	}
-	if err := readCounts(dump, entries); err != nil {
+	split, err := readCounts(dump, entries)
+	if err != nil {
 		return err
 	}
 	// Preserve linker index order for equal counts.
 	slices.SortStableFunc(entries, func(a, b entry) int {
-		return cmp.Compare(b.count, a.count)
+		return cmp.Compare(b.count+b.sliceCount, a.count+a.sliceCount)
 	})
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	if split {
+		fmt.Fprintln(w, "ALLOCATIONS\tOBJECTS\tSLICE_BACKING\tINDEX\tHASH\tTYPE")
+		for _, e := range entries {
+			fmt.Fprintf(w, "%d\t%d\t%d\t%d\t%s\t%s\n", e.count+e.sliceCount, e.count, e.sliceCount, e.index, e.hash, e.name)
+		}
+		return w.Flush()
+	}
 	fmt.Fprintln(w, "ALLOCATIONS\tINDEX\tHASH\tTYPE")
 	for _, e := range entries {
 		fmt.Fprintf(w, "%d\t%d\t%s\t%s\n", e.count, e.index, e.hash, e.name)

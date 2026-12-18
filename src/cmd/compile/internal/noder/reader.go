@@ -3004,7 +3004,7 @@ func (r *reader) compLit() ir.Node {
 		base.FatalfAt(pos, "unresolved composite literal type: %v", typ)
 	}
 	var rtype ir.Node
-	if typ.IsMap() {
+	if typ.IsMap() || buildcfg.Experiment.TypeAlloc && typ.IsSlice() {
 		rtype = r.rtype(pos)
 	}
 	isStruct := typ.Kind() == types.TSTRUCT

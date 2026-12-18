@@ -434,7 +434,7 @@ func mProf_PostSweep() {
 }
 
 // Called by malloc to record a profiled block.
-func mProf_Malloc(mp *m, p unsafe.Pointer, size uintptr) {
+func mProf_Malloc(mp *m, p unsafe.Pointer, size uintptr, extraSkip int) {
 	if mp.profStack == nil {
 		// mp.profStack is nil if we happen to sample an allocation during the
 		// initialization of mp. This case is rare, so we just ignore such
@@ -444,7 +444,7 @@ func mProf_Malloc(mp *m, p unsafe.Pointer, size uintptr) {
 	}
 	// Only use the part of mp.profStack we need and ignore the extra space
 	// reserved for delayed inline expansion with frame pointer unwinding.
-	nstk := callers(5, mp.profStack[:debug.profstackdepth])
+	nstk := callers(5+extraSkip, mp.profStack[:debug.profstackdepth])
 	index := (mProfCycle.read() + 2) % uint32(len(memRecord{}.future))
 
 	b := stkbucket(memProfile, size, mp.profStack[:nstk], true)

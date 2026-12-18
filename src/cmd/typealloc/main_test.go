@@ -43,6 +43,8 @@ func TestReport(t *testing.T) {
 func TestInvalidSnapshot(t *testing.T) {
 	for _, words := range [][]uint64{
 		{0}, {1, 3, 1, 2, 3}, {1, 4, 1}, {1, 4, 1, 2, 3, 4, 5},
+		{2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0},
+		{1, 8, ^uint64(0), 0, 0, 0, 1, 0, 0, 0},
 		{2, 4, ^uint64(0), 0, 0, 0, 4, 1, 0, 0, 0},
 	} {
 		var dump bytes.Buffer
@@ -51,6 +53,36 @@ func TestInvalidSnapshot(t *testing.T) {
 		}
 		if err := report(io.Discard, strings.NewReader(mapping), &dump); err == nil {
 			t.Errorf("accepted invalid snapshot %v", words)
+		}
+	}
+}
+
+func TestReportSliceBacking(t *testing.T) {
+	var dump, out bytes.Buffer
+	words := []uint64{2,
+		8, 0, 5, 3, 0, 1, 1, 9, 0,
+		8, 1, 0, 7, 0, 3, 1, 0, 0,
+	}
+	if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
+		t.Fatal(err)
+	}
+	if err := report(&out, strings.NewReader(mapping), &dump); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"ALLOCATIONS OBJECTS SLICE_BACKING INDEX HASH TYPE",
+		"19 10 9 2 0x12345678 *main.T",
+		"7 5 2 1 0x12345678 struct { A int }",
+		"5 1 4 0 - <unknown>",
+		"0 0 0 3 0x00000000 int",
+	}
+	got := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(got) != len(want) {
+		t.Fatal(out.String())
+	}
+	for i, line := range got {
+		if got := strings.Join(strings.Fields(line), " "); got != want[i] {
+			t.Errorf("got %q, want %q", got, want[i])
 		}
 	}
 }

@@ -617,6 +617,7 @@ func walkMakeSliceCopy(n *ir.MakeExpr, init *ir.Nodes) ir.Node {
 		fn := typecheck.LookupRuntime("mallocgc")
 		var elemType ir.Node = typecheck.NodNil()
 		if buildcfg.Experiment.TypeAlloc {
+			fn = typecheck.LookupRuntime("mallocgcSlice")
 			elemType = reflectdata.MakeSliceElemRType(base.Pos, n)
 		}
 		ptr := mkcall1(fn, types.Types[types.TUNSAFEPTR], init, size, elemType, ir.NewBool(base.Pos, false))

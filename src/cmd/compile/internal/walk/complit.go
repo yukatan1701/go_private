@@ -7,12 +7,14 @@ package walk
 import (
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/ir"
+	"cmd/compile/internal/reflectdata"
 	"cmd/compile/internal/ssa"
 	"cmd/compile/internal/staticdata"
 	"cmd/compile/internal/staticinit"
 	"cmd/compile/internal/typecheck"
 	"cmd/compile/internal/types"
 	"cmd/internal/obj"
+	"internal/buildcfg"
 )
 
 // walkCompLit walks a composite literal node:
@@ -355,6 +357,15 @@ func slicelit(ctxt initContext, n *ir.CompLitExpr, var_ ir.Node, init *ir.Nodes)
 		a = initStackTemp(init, x, vstat)
 	} else if n.Esc() == ir.EscNone {
 		a = initStackTemp(init, typecheck.TempAt(base.Pos, ir.CurFunc, t), vstat)
+	} else if buildcfg.Experiment.TypeAlloc {
+		length := ir.NewInt(base.Pos, t.NumElem())
+		elemType := n.RType
+		if elemType == nil {
+			elemType = reflectdata.TypePtrAt(base.Pos, t.Elem())
+		}
+		ptr := mkcall("makeslice", types.Types[types.TUNSAFEPTR], init, elemType, length, length)
+		ptr.MarkNonNil()
+		a = typecheck.Conv(ptr, vauto.Type())
 	} else {
 		a = ir.NewUnaryExpr(base.Pos, ir.ONEW, ir.TypeNode(t))
 	}

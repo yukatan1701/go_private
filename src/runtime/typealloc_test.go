@@ -122,9 +122,9 @@ func TestTypeAllocPointerFreeSlice(t *testing.T) {
 			typeAllocSliceSink = dst
 		}},
 	} {
-		before := runtime.TypeAllocTotal(index)
+		before := runtime.TypeAllocSliceTotal(index)
 		test.run()
-		if got := runtime.TypeAllocTotal(index) - before; got != 1 {
+		if got := runtime.TypeAllocSliceTotal(index) - before; got != 1 {
 			t.Errorf("%s: counted %d allocations, want 1", test.name, got)
 		}
 	}
@@ -154,9 +154,9 @@ func TestTypeAllocByteAndRuneBuffers(t *testing.T) {
 		{"GoBytes", byteIndex, func() { typeAllocByteSink = runtime.TypeAllocGoBytes(&src[0], len(src)) }},
 		{"MakeNoZero", byteIndex, func() { typeAllocByteSink = bytealg.MakeNoZero(128) }},
 	} {
-		before := runtime.TypeAllocTotal(test.index)
+		before := runtime.TypeAllocSliceTotal(test.index)
 		test.run()
-		if got := runtime.TypeAllocTotal(test.index) - before; got != 1 {
+		if got := runtime.TypeAllocSliceTotal(test.index) - before; got != 1 {
 			t.Errorf("%s: counted %d allocations, want 1", test.name, got)
 		}
 	}
@@ -237,5 +237,45 @@ func TestTypeAllocItabTable(t *testing.T) {
 	}
 	if got := runtime.TypeAllocTotal(index) - before; got < requests {
 		t.Errorf("itab table: counted %d allocations, want at least %d", got, requests)
+	}
+}
+
+//go:noinline
+func typeAllocSliceLiteral[T any](v T) []T {
+	return []T{v}
+}
+
+func TestTypeAllocObjectAndSlice(t *testing.T) {
+	type elem struct{ p *int }
+	index := runtime.TypeAllocIndex(abi.TypeFor[elem]())
+	headerIndex := runtime.TypeAllocIndex(abi.TypeFor[[]elem]())
+	if index == 0 || headerIndex == 0 || index == headerIndex {
+		t.Fatalf("invalid element and slice header indices: %d and %d", index, headerIndex)
+	}
+
+	objectBefore := runtime.TypeAllocTotal(index)
+	sliceBefore := runtime.TypeAllocSliceTotal(index)
+	headerBefore := runtime.TypeAllocTotal(headerIndex)
+	headerBackingBefore := runtime.TypeAllocSliceTotal(headerIndex)
+
+	typeAllocChanSink = new([]elem)
+	if got := runtime.TypeAllocTotal(headerIndex) - headerBefore; got != 1 {
+		t.Errorf("slice header: got %d allocations, want 1", got)
+	}
+	typeAllocChanSink = new(elem)
+	typeAllocChanSink = make([]elem, 1)
+	typeAllocChanSink = make([]elem, 0)
+	typeAllocChanSink = []elem{{}}
+	typeAllocChanSink = typeAllocSliceLiteral(elem{})
+	typeAllocChanSink = reflect.MakeSlice(reflect.TypeFor[[]elem](), 1, 1).Interface()
+
+	if got := runtime.TypeAllocTotal(index) - objectBefore; got != 1 {
+		t.Errorf("element objects: got %d allocations, want 1", got)
+	}
+	if got := runtime.TypeAllocSliceTotal(index) - sliceBefore; got != 4 {
+		t.Errorf("slice backing: got %d allocations, want 4", got)
+	}
+	if got := runtime.TypeAllocSliceTotal(headerIndex) - headerBackingBefore; got != 0 {
+		t.Errorf("slice header backing: got %d allocations, want 0", got)
 	}
 }
