@@ -91,3 +91,40 @@ func TestTypeAllocString(t *testing.T) {
 		}
 	}
 }
+
+type typeAllocSliceElem int
+
+var typeAllocSliceSink []typeAllocSliceElem
+
+func TestTypeAllocPointerFreeSlice(t *testing.T) {
+	index := runtime.TypeAllocIndex(abi.TypeFor[typeAllocSliceElem]())
+	if index == 0 {
+		t.Fatal("slice element has no type allocation index")
+	}
+
+	src := []typeAllocSliceElem{1, 2}
+	for _, test := range []struct {
+		name string
+		run  func()
+	}{
+		{"growth", func() {
+			typeAllocSliceSink = append(src[:2:2], 3)
+		}},
+		{"make and copy with tail", func() {
+			dst := make([]typeAllocSliceElem, len(src)+1)
+			copy(dst, src)
+			typeAllocSliceSink = dst
+		}},
+		{"make and copy of equal length", func() {
+			dst := make([]typeAllocSliceElem, len(src))
+			copy(dst, src)
+			typeAllocSliceSink = dst
+		}},
+	} {
+		before := runtime.TypeAllocTotal(index)
+		test.run()
+		if got := runtime.TypeAllocTotal(index) - before; got != 1 {
+			t.Errorf("%s: counted %d allocations, want 1", test.name, got)
+		}
+	}
+}

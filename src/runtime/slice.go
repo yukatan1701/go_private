@@ -7,6 +7,7 @@ package runtime
 import (
 	"internal/abi"
 	"internal/goarch"
+	"internal/goexperiment"
 	"internal/runtime/math"
 	"internal/runtime/sys"
 	"unsafe"
@@ -16,6 +17,15 @@ type slice struct {
 	array unsafe.Pointer
 	len   int
 	cap   int
+}
+
+// sliceAllocType preserves the element type of pointer-free backing storage
+// for allocation counting.
+func sliceAllocType(et *_type) *_type {
+	if goexperiment.TypeAlloc {
+		return et
+	}
+	return nil
 }
 
 // A notInHeapSlice is a slice backed by internal/runtime/sys.NotInHeap memory.
@@ -54,7 +64,7 @@ func makeslicecopy(et *_type, tolen int, fromlen int, from unsafe.Pointer) unsaf
 
 	var to unsafe.Pointer
 	if !et.Pointers() {
-		to = mallocgc(tomem, nil, false)
+		to = mallocgc(tomem, sliceAllocType(et), false)
 		if copymem < tomem {
 			memclrNoHeapPointers(add(to, copymem), tomem-copymem)
 		}
@@ -261,7 +271,7 @@ func growslice(oldPtr unsafe.Pointer, newLen, oldCap, num int, et *_type) slice 
 
 	var p unsafe.Pointer
 	if !et.Pointers() {
-		p = mallocgc(capmem, nil, false)
+		p = mallocgc(capmem, sliceAllocType(et), false)
 		// The append() that calls growslice is going to overwrite from oldLen to newLen.
 		// Only clear the part that will not be overwritten.
 		// The reflect_growslice() that calls growslice will manually clear
