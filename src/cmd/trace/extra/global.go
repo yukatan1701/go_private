@@ -168,11 +168,15 @@ func (g *globalStat) addGeneration(gen *generation) error {
 		}
 		gtyp := g.types[typ.hash]
 		gtyp.totalObjNumber += typ.totalObjNumber
+		// Keep size counts even when a truncated trace omits stack records.
 		// slices
 		for size, num := range typ.slices.sizes {
 			gtyp.slices.sizes[size] += num
 		}
 		for st, num := range typ.slices.stacks {
+			if len(st.frames) == 0 {
+				continue
+			}
 			gst, ok := g.globalStacks[st.hash]
 			if !ok {
 				return fmt.Errorf("No generation stack (hash=%v) in global stacks", st.hash)
@@ -185,6 +189,9 @@ func (g *globalStat) addGeneration(gen *generation) error {
 			gtyp.objects.sizes[size] += num
 		}
 		for st, num := range typ.objects.stacks {
+			if len(st.frames) == 0 {
+				continue
+			}
 			gst, ok := g.globalStacks[st.hash]
 			if !ok {
 				return fmt.Errorf("No generation stack (hash=%v) in global stacks", st.hash)

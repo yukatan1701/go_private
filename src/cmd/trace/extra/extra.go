@@ -113,9 +113,9 @@ func ProcessExtraTrace(trc io.Reader, traceListFile string, depth int, typeNames
 		}
 		// A trace may end without the final EvEndOfGeneration, either because
 		// it was truncated or because it ended exactly at an event boundary.
-		// Merge that last generation if its stack and string tables are
-		// complete. addGeneration already skips stacks without frames, and
-		// canMerge rejects a generation whose string table was cut off.
+		// Merge the last generation if the stacks we read have their strings.
+		// Allocations whose stack records are missing still contribute counts
+		// by size.
 		if gen != nil && len(gen.stacks) > 0 && gen.canMerge() {
 			if err := gs.addGeneration(gen); err != nil {
 				return err

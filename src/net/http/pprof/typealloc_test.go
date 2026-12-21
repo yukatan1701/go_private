@@ -21,6 +21,7 @@ import (
 	"reflect"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func TestTypeAlloc(t *testing.T) {
@@ -126,6 +127,18 @@ func TestTypeAllocTrace(t *testing.T) {
 		w := &typeAllocTraceResponse{ResponseRecorder: httptest.NewRecorder(), onWrite: func() {
 			if test.unknown {
 				allocateTraceUnknown(dynamic, dynamicSlice)
+				// Force runfinq to grow its untyped call frame during the trace.
+				done := make(chan struct{})
+				runtime.SetFinalizer(new([128]byte), func(*[128]byte) [4096]byte {
+					close(done)
+					return [4096]byte{}
+				})
+				runtime.GC()
+				select {
+				case <-done:
+				case <-time.After(4 * time.Second):
+					t.Error("finalizer did not run during the trace")
+				}
 			} else {
 				traceSelectedSink = new(traceSelectedObject)
 				traceOtherSink = new(traceOtherObject)
@@ -147,6 +160,7 @@ func TestTypeAllocTrace(t *testing.T) {
 		var got [2]int
 		var typeID uint64
 		var sizes [2]uint64
+		sawUntyped := false
 		for {
 			event, err := reader.ReadEvent()
 			if err == io.EOF {
@@ -156,7 +170,14 @@ func TestTypeAllocTrace(t *testing.T) {
 				t.Fatal(err)
 			}
 			if event.Kind() == trace.EventExperimental && event.Experimental().Name == "TypeAllocObject" {
+				exp := event.Experimental()
+				if len(exp.Args) != 4 || exp.ArgNames[1] != "isslice" || exp.ArgNames[2] != "size" || exp.Args[1] > 1 {
+					t.Fatalf("invalid allocation event arguments: %v", exp)
+				}
 				if test.unknown {
+					if exp.Args[0] == 0 && exp.Args[1] == 0 && exp.Args[2] >= 4096 {
+						sawUntyped = true
+					}
 					// Other runtime activity can also allocate in bucket zero.
 					found := false
 					for frame := range event.Stack().Frames() {
@@ -169,10 +190,6 @@ func TestTypeAllocTrace(t *testing.T) {
 						continue
 					}
 				}
-				exp := event.Experimental()
-				if len(exp.Args) != 4 || exp.ArgNames[1] != "isslice" || exp.ArgNames[2] != "size" || exp.Args[1] > 1 {
-					t.Fatalf("invalid allocation event arguments: %v", exp)
-				}
 				got[exp.Args[1]]++
 				sizes[exp.Args[1]] = exp.Args[2]
 				if exp.Args[0] == 0 || event.Stack() == trace.NoStack {
@@ -184,6 +201,9 @@ func TestTypeAllocTrace(t *testing.T) {
 					t.Errorf("got allocation type ID %d, want %d", exp.Args[0], typeID)
 				}
 			}
+		}
+		if test.unknown && !sawUntyped {
+			t.Error("trace is missing the untyped finalizer frame allocation")
 		}
 		if got != test.want {
 			t.Errorf("trace%s recorded %v object and slice backing events, want %v", test.query, got, test.want)
