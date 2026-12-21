@@ -146,7 +146,11 @@ func readTypeNames(r io.Reader, typeHashToName map[typeHash]string) error {
 			if err != nil {
 				return fmt.Errorf("invalid type hash on line %d: %w", lineNo, err)
 			}
-			typeHashToName[typeHash(hash)] = m[2]
+			key, name := typeHash(hash), m[2]
+			if previous, ok := typeHashToName[key]; ok && previous != name {
+				name = "<ambiguous>"
+			}
+			typeHashToName[key] = name
 		}
 		if err == io.EOF {
 			return nil

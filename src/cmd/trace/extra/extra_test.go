@@ -53,3 +53,20 @@ func TestMergeAllocationsWithoutStacks(t *testing.T) {
 		t.Fatal("unexpected stacks for allocations whose stack record is missing")
 	}
 }
+
+func TestReadTypeNamesHashCollision(t *testing.T) {
+	const input = `index=1 hash=0x00000001 size=8 pointers=false type:main.First
+index=2 hash=0x00000001 size=8 pointers=false type:main.Second
+index=3 hash=0x00000001 size=8 pointers=false type:main.First
+index=1 hash=0x00000002 size=8 pointers=false type:main.Same
+index=1 hash=0x00000002 size=8 pointers=false type:main.Same
+`
+	got := make(map[typeHash]string)
+	if err := readTypeNames(strings.NewReader(input), got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[typeHash]string{1: "<ambiguous>", 2: "main.Same"}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
