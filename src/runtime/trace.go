@@ -20,6 +20,7 @@
 package runtime
 
 import (
+	"internal/goexperiment"
 	"internal/runtime/atomic"
 	"unsafe"
 )
@@ -115,6 +116,10 @@ var trace struct {
 	// It follows the same synchronization protocol as enabled.
 	enabledWithAllocFree bool
 
+	// typeAllocHash holds the selected type hash plus one, or zero when
+	// the current trace does not include type allocation events.
+	typeAllocHash atomic.Uint64
+
 	// Trace generation counter.
 	gen            atomic.Uintptr
 	lastNonZeroGen uintptr // last non-zero value of gen
@@ -152,6 +157,18 @@ var (
 // Most clients should use the [runtime/trace] package or the [testing] package's
 // -test.trace flag instead of calling StartTrace directly.
 func StartTrace() error {
+	return startTrace(0)
+}
+
+//go:linkname traceStartWithTypeHash runtime/trace.runtimeStartWithTypeHash
+func traceStartWithTypeHash(hash uint32) error {
+	if !goexperiment.TypeAlloc || debug.tracetypealloc.Load() != 1 {
+		return errorString("type allocation tracing requires GOEXPERIMENT=typealloc and GODEBUG=tracetypealloc=1")
+	}
+	return startTrace(uint64(hash) + 1)
+}
+
+func startTrace(typeAllocHash uint64) error {
 	if traceEnabled() || traceShuttingDown() {
 		return errorString("tracing is already enabled")
 	}
@@ -162,6 +179,10 @@ func StartTrace() error {
 	// Hold traceAdvanceSema across trace start, since we'll want it on
 	// the other side of tracing being enabled globally.
 	semacquire(&traceAdvanceSema)
+	if traceEnabled() || traceShuttingDown() {
+		semrelease(&traceAdvanceSema)
+		return errorString("tracing is already enabled")
+	}
 
 	// Initialize CPU profile -> trace ingestion.
 	traceInitReadCPU()
@@ -257,6 +278,7 @@ func StartTrace() error {
 		trace.enabledWithAllocFree = true
 		debug.malloc = true
 	}
+	trace.typeAllocHash.Store(typeAllocHash)
 	trace.gen.Store(firstGen)
 
 	// Wait for exitingSyscall to drain.
@@ -431,6 +453,7 @@ func traceAdvance(stopTrace bool) {
 			lock(&trace.lock)
 			trace.shutdown.Store(true)
 			trace.gen.Store(0)
+			trace.typeAllocHash.Store(0)
 			unlock(&trace.lock)
 
 			// Clear trace.enabled. It is totally OK for this value to be stale,

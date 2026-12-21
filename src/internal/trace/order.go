@@ -160,6 +160,8 @@ var orderingDispatch = [256]orderingHandleFunc{
 	go122.EvGoroutineStack:      (*ordering).advanceAllocFree,
 	go122.EvGoroutineStackAlloc: (*ordering).advanceAllocFree,
 	go122.EvGoroutineStackFree:  (*ordering).advanceAllocFree,
+
+	go122.EvTypeAllocObject: (*ordering).advanceAllocFree,
 }
 
 func (o *ordering) advanceProcStatus(ev *baseEvent, evt *evTable, m ThreadID, gen uint64, curCtx schedCtx) (schedCtx, bool, error) {

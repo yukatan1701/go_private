@@ -60,4 +60,6 @@ const (
 	traceEvGoroutineStack      // stack exists [timestamp, id, order]
 	traceEvGoroutineStackAlloc // stack alloc [timestamp, id, order]
 	traceEvGoroutineStackFree  // stack free [timestamp, id]
+
+	traceEvTypeAllocObject // object allocation by type [timestamp, type, isslice, size, stack]
 )

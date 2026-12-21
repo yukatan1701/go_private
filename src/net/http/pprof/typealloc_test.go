@@ -7,9 +7,17 @@
 package pprof
 
 import (
+	"context"
 	"encoding/binary"
+	"fmt"
+	"internal/abi"
+	"internal/testenv"
+	"internal/trace"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 )
@@ -52,5 +60,118 @@ func TestTypeAlloc(t *testing.T) {
 	}
 	if w.Body.Len() != 0 {
 		t.Fatalf("%d trailing bytes", w.Body.Len())
+	}
+}
+
+type typeAllocTraceResponse struct {
+	*httptest.ResponseRecorder
+	onWrite func()
+}
+
+func (w *typeAllocTraceResponse) Write(p []byte) (int, error) {
+	if w.onWrite != nil {
+		w.onWrite()
+		w.onWrite = nil
+	}
+	return w.ResponseRecorder.Write(p)
+}
+
+type traceSelectedObject [31]byte
+type traceOtherObject [33]byte
+
+var (
+	traceSelectedSink *traceSelectedObject
+	traceOtherSink    *traceOtherObject
+	traceSliceSink    []traceSelectedObject
+)
+
+func TestTypeAllocTrace(t *testing.T) {
+	if os.Getenv("GO_PPROF_TYPEALLOC_TRACE_CHILD") == "" {
+		cmd := testenv.Command(t, testenv.Executable(t), "-test.run=^TestTypeAllocTrace$")
+		cmd.Dir = t.TempDir()
+		cmd.Env = append(os.Environ(), "GO_PPROF_TYPEALLOC_TRACE_CHILD=1", "GODEBUG=tracetypealloc=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		if _, err := os.Stat(filepath.Join(cmd.Dir, "typealloc.bin")); !os.IsNotExist(err) {
+			t.Fatalf("expected no automatic typealloc dump, stat returned %v", err)
+		}
+		return
+	}
+
+	hash := abi.TypeFor[traceSelectedObject]().Hash
+	for _, test := range []struct {
+		query string
+		want  [2]int // object and slice backing event counts
+	}{
+		{fmt.Sprintf("&typehash=0x%08x", hash), [2]int{1, 1}},
+		{"", [2]int{}},
+	} {
+		ctx, cancel := context.WithCancel(context.Background())
+		w := &typeAllocTraceResponse{ResponseRecorder: httptest.NewRecorder(), onWrite: func() {
+			traceSelectedSink = new(traceSelectedObject)
+			traceOtherSink = new(traceOtherObject)
+			traceSliceSink = make([]traceSelectedObject, 1, 3)
+			cancel()
+		}}
+		r := httptest.NewRequest("GET", "/debug/pprof/trace?seconds=5"+test.query, nil).WithContext(ctx)
+		http.DefaultServeMux.ServeHTTP(w, r)
+		cancel()
+		if w.Code != http.StatusOK {
+			t.Fatalf("trace%s returned %d: %s", test.query, w.Code, w.Body)
+		}
+
+		reader, err := trace.NewReader(w.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got [2]int
+		var typeID uint64
+		var sizes [2]uint64
+		for {
+			event, err := reader.ReadEvent()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if event.Kind() == trace.EventExperimental && event.Experimental().Name == "TypeAllocObject" {
+				exp := event.Experimental()
+				if len(exp.Args) != 4 || exp.ArgNames[1] != "isslice" || exp.ArgNames[2] != "size" || exp.Args[1] > 1 {
+					t.Fatalf("invalid allocation event arguments: %v", exp)
+				}
+				got[exp.Args[1]]++
+				sizes[exp.Args[1]] = exp.Args[2]
+				if exp.Args[0] == 0 || event.Stack() == trace.NoStack {
+					t.Errorf("missing type or stack ID in %v", event)
+				}
+				if typeID == 0 {
+					typeID = exp.Args[0]
+				} else if exp.Args[0] != typeID {
+					t.Errorf("got allocation type ID %d, want %d", exp.Args[0], typeID)
+				}
+			}
+		}
+		if got != test.want {
+			t.Errorf("trace%s recorded %v object and slice backing events, want %v", test.query, got, test.want)
+		}
+		if test.query != "" {
+			payload := uint64(abi.TypeFor[traceSelectedObject]().Size_)
+			if sizes[0] <= payload || sizes[1] <= 3*payload || sizes[0] >= sizes[1] {
+				t.Errorf("unexpected rounded sizes for object and slice backing: %v", sizes)
+			}
+		}
+	}
+}
+
+func TestTypeAllocTraceInvalidHash(t *testing.T) {
+	for _, query := range []string{"typehash=", "typehash=-1", "typehash=0x100000000", "typehash=1&typehash=2"} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/debug/pprof/trace?"+query, nil)
+		Trace(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s returned %d, want 400", query, w.Code)
+		}
 	}
 }

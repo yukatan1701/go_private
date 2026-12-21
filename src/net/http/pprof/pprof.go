@@ -95,6 +95,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	_ "unsafe" // for go:linkname
 )
 
 var extraProfiles = []string{"cmdline", "profile", "symbol", "trace"}
@@ -179,11 +180,32 @@ func Profile(w http.ResponseWriter, r *http.Request) {
 // Trace responds with the execution trace in binary form.
 // Tracing lasts for duration specified in seconds GET parameter, or for 1 second if not specified.
 // The package initialization registers it as /debug/pprof/trace.
+// With GOEXPERIMENT=typealloc and GODEBUG=tracetypealloc=1, typehash optionally
+// selects object and slice backing allocation events for a 32-bit type hash
+// (for example 0xd9261174). Slice backings match their element type's hash.
 func Trace(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	sec, err := strconv.ParseFloat(r.FormValue("seconds"), 64)
 	if sec <= 0 || err != nil {
 		sec = 1
+	}
+
+	hashes, filtered := r.Form["typehash"]
+	var hash uint64
+	if filtered {
+		if len(hashes) != 1 {
+			serveError(w, http.StatusBadRequest, "typehash must specify one 32-bit type hash")
+			return
+		}
+		value, base := hashes[0], 10
+		if strings.HasPrefix(value, "0x") || strings.HasPrefix(value, "0X") {
+			value, base = value[2:], 16
+		}
+		hash, err = strconv.ParseUint(value, base, 32)
+		if err != nil {
+			serveError(w, http.StatusBadRequest, "invalid typehash: expected a 32-bit unsigned integer")
+			return
+		}
 	}
 
 	configureWriteDeadline(w, r, sec)
@@ -192,7 +214,12 @@ func Trace(w http.ResponseWriter, r *http.Request) {
 	// because if it does it starts writing.
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="trace"`)
-	if err := trace.Start(w); err != nil {
+	if filtered {
+		err = startTraceWithTypeHash(w, uint32(hash))
+	} else {
+		err = trace.Start(w)
+	}
+	if err != nil {
 		// trace.Start failed, so no writes yet.
 		serveError(w, http.StatusInternalServerError,
 			fmt.Sprintf("Could not enable tracing: %s", err))
@@ -201,6 +228,9 @@ func Trace(w http.ResponseWriter, r *http.Request) {
 	sleep(r, time.Duration(sec*float64(time.Second)))
 	trace.Stop()
 }
+
+//go:linkname startTraceWithTypeHash
+func startTraceWithTypeHash(w io.Writer, hash uint32) error
 
 // Symbol looks up the program counters listed in the request,
 // responding with a table mapping program counters to function names.

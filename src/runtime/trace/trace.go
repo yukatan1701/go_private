@@ -113,16 +113,29 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	_ "unsafe" // for go:linkname
 )
 
 // Start enables tracing for the current program.
 // While tracing, the trace will be buffered and written to w.
 // Start returns an error if tracing is already enabled.
 func Start(w io.Writer) error {
+	return start(w, runtime.StartTrace)
+}
+
+//go:linkname startWithTypeHash net/http/pprof.startTraceWithTypeHash
+func startWithTypeHash(w io.Writer, hash uint32) error {
+	return start(w, func() error { return runtimeStartWithTypeHash(hash) })
+}
+
+//go:linkname runtimeStartWithTypeHash
+func runtimeStartWithTypeHash(hash uint32) error
+
+func start(w io.Writer, startRuntime func() error) error {
 	tracing.Lock()
 	defer tracing.Unlock()
 
-	if err := runtime.StartTrace(); err != nil {
+	if err := startRuntime(); err != nil {
 		return err
 	}
 	go func() {

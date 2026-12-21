@@ -352,6 +352,9 @@ var debug struct {
 	// to os.Setenv("GODEBUG").
 	traceallocfree atomic.Int32
 
+	// tracetypealloc enables filtered object allocation events in new traces.
+	tracetypealloc atomic.Int32
+
 	panicnil atomic.Int32
 
 	// asynctimerchan controls whether timer channels
@@ -396,6 +399,7 @@ var dbgvars = []*dbgVar{
 	{name: "tracecheckstackownership", value: &debug.traceCheckStackOwnership},
 	{name: "tracebackancestors", value: &debug.tracebackancestors},
 	{name: "tracefpunwindoff", value: &debug.tracefpunwindoff},
+	{name: "tracetypealloc", atomic: &debug.tracetypealloc},
 	{name: "typealloc", value: &debug.typealloc},
 	{name: "typeallocdelay", value: &debug.typeallocdelay},
 	{name: "typeallocduration", value: &debug.typeallocduration},

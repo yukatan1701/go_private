@@ -47,6 +47,14 @@ func (c *typeAllocStats) recordTypeAlloc(typ *_type, sliceBacking bool, size uin
 	}
 	c.counts[index]++
 	c.counts[len(c.counts)/2+index] += uint64(size)
+
+	if typ != nil && traceEnabled() && trace.typeAllocHash.Load() == uint64(typ.Hash)+1 {
+		tl := traceAcquire()
+		if tl.ok() {
+			tl.TypeAllocObject(typ, sliceBacking, size)
+			traceRelease(tl)
+		}
+	}
 }
 
 func typeAllocIndex(typ *_type) uint32 {
