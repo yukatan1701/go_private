@@ -41,19 +41,34 @@ func (c *typeAllocStats) initTypeAllocCounts() {
 // including tiny objects packed into an existing block. size is the span's
 // element size, which includes any inline GC header and allocator rounding.
 func (c *typeAllocStats) recordTypeAlloc(typ *_type, sliceBacking bool, size uintptr) {
-	index := int(typeAllocIndex(typ))
+	typeIndex := typeAllocIndex(typ)
+	index := int(typeIndex)
 	if sliceBacking {
 		index += len(c.counts) / 4
 	}
 	c.counts[index]++
 	c.counts[len(c.counts)/2+index] += uint64(size)
 
-	if typ != nil && traceEnabled() && trace.typeAllocHash.Load() == uint64(typ.Hash)+1 {
-		tl := traceAcquire()
-		if tl.ok() {
-			tl.TypeAllocObject(typ, sliceBacking, size)
-			traceRelease(tl)
+	if !traceEnabled() {
+		return
+	}
+	filter := trace.typeAllocHash.Load()
+	switch filter {
+	case 0:
+		return
+	case traceTypeAllocUnknown:
+		if typeIndex != 0 {
+			return
 		}
+	default:
+		if typ == nil || filter != uint64(typ.Hash)+1 {
+			return
+		}
+	}
+	tl := traceAcquire()
+	if tl.ok() {
+		tl.TypeAllocObject(typ, sliceBacking, size)
+		traceRelease(tl)
 	}
 }
 

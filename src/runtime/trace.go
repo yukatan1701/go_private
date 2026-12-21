@@ -116,8 +116,8 @@ var trace struct {
 	// It follows the same synchronization protocol as enabled.
 	enabledWithAllocFree bool
 
-	// typeAllocHash holds the selected type hash plus one, or zero when
-	// the current trace does not include type allocation events.
+	// typeAllocHash holds the selected type hash plus one, traceTypeAllocUnknown
+	// for bucket zero, or zero when allocation events are disabled.
 	typeAllocHash atomic.Uint64
 
 	// Trace generation counter.
@@ -160,10 +160,16 @@ func StartTrace() error {
 	return startTrace(0)
 }
 
+// All uint32 hashes are encoded as values from 1 through 1<<32.
+const traceTypeAllocUnknown = 1<<32 + 1
+
 //go:linkname traceStartWithTypeHash runtime/trace.runtimeStartWithTypeHash
-func traceStartWithTypeHash(hash uint32) error {
+func traceStartWithTypeHash(hash uint32, unknown bool) error {
 	if !goexperiment.TypeAlloc || debug.tracetypealloc.Load() != 1 {
 		return errorString("type allocation tracing requires GOEXPERIMENT=typealloc and GODEBUG=tracetypealloc=1")
+	}
+	if unknown {
+		return startTrace(traceTypeAllocUnknown)
 	}
 	return startTrace(uint64(hash) + 1)
 }

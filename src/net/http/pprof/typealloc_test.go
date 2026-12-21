@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"testing"
 )
@@ -83,7 +84,15 @@ var (
 	traceSelectedSink *traceSelectedObject
 	traceOtherSink    *traceOtherObject
 	traceSliceSink    []traceSelectedObject
+	traceUnknownSinks [2]reflect.Value
 )
+
+//go:noinline
+func allocateTraceUnknown(object, slice reflect.Type) {
+	traceSelectedSink = new(traceSelectedObject)
+	traceUnknownSinks[0] = reflect.New(object)
+	traceUnknownSinks[1] = reflect.MakeSlice(slice, 1, 3)
+}
 
 func TestTypeAllocTrace(t *testing.T) {
 	if os.Getenv("GO_PPROF_TYPEALLOC_TRACE_CHILD") == "" {
@@ -100,18 +109,28 @@ func TestTypeAllocTrace(t *testing.T) {
 	}
 
 	hash := abi.TypeFor[traceSelectedObject]().Hash
+	dynamic := reflect.StructOf([]reflect.StructField{
+		{Name: "TypeAllocTraceDynamicField", Type: reflect.TypeFor[[31]byte]()},
+	})
+	dynamicSlice := reflect.SliceOf(dynamic)
 	for _, test := range []struct {
-		query string
-		want  [2]int // object and slice backing event counts
+		query   string
+		unknown bool
+		want    [2]int // object and slice backing event counts
 	}{
-		{fmt.Sprintf("&typehash=0x%08x", hash), [2]int{1, 1}},
-		{"", [2]int{}},
+		{fmt.Sprintf("&typehash=0x%08x", hash), false, [2]int{1, 1}},
+		{"&typehash=unknown", true, [2]int{1, 1}},
+		{"", false, [2]int{}},
 	} {
 		ctx, cancel := context.WithCancel(context.Background())
 		w := &typeAllocTraceResponse{ResponseRecorder: httptest.NewRecorder(), onWrite: func() {
-			traceSelectedSink = new(traceSelectedObject)
-			traceOtherSink = new(traceOtherObject)
-			traceSliceSink = make([]traceSelectedObject, 1, 3)
+			if test.unknown {
+				allocateTraceUnknown(dynamic, dynamicSlice)
+			} else {
+				traceSelectedSink = new(traceSelectedObject)
+				traceOtherSink = new(traceOtherObject)
+				traceSliceSink = make([]traceSelectedObject, 1, 3)
+			}
 			cancel()
 		}}
 		r := httptest.NewRequest("GET", "/debug/pprof/trace?seconds=5"+test.query, nil).WithContext(ctx)
@@ -137,6 +156,19 @@ func TestTypeAllocTrace(t *testing.T) {
 				t.Fatal(err)
 			}
 			if event.Kind() == trace.EventExperimental && event.Experimental().Name == "TypeAllocObject" {
+				if test.unknown {
+					// Other runtime activity can also allocate in bucket zero.
+					found := false
+					for frame := range event.Stack().Frames() {
+						if frame.Func == "net/http/pprof.allocateTraceUnknown" {
+							found = true
+							break
+						}
+					}
+					if !found {
+						continue
+					}
+				}
 				exp := event.Experimental()
 				if len(exp.Args) != 4 || exp.ArgNames[1] != "isslice" || exp.ArgNames[2] != "size" || exp.Args[1] > 1 {
 					t.Fatalf("invalid allocation event arguments: %v", exp)

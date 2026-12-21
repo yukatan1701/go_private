@@ -124,12 +124,12 @@ func Start(w io.Writer) error {
 }
 
 //go:linkname startWithTypeHash net/http/pprof.startTraceWithTypeHash
-func startWithTypeHash(w io.Writer, hash uint32) error {
-	return start(w, func() error { return runtimeStartWithTypeHash(hash) })
+func startWithTypeHash(w io.Writer, hash uint32, unknown bool) error {
+	return start(w, func() error { return runtimeStartWithTypeHash(hash, unknown) })
 }
 
 //go:linkname runtimeStartWithTypeHash
-func runtimeStartWithTypeHash(hash uint32) error
+func runtimeStartWithTypeHash(hash uint32, unknown bool) error
 
 func start(w io.Writer, startRuntime func() error) error {
 	tracing.Lock()
