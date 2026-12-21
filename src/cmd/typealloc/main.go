@@ -6,7 +6,7 @@
 //
 // Usage:
 //
-//	typealloc types.txt typealloc.bin
+//	typealloc [-csv=filename.csv] types.txt typealloc.bin
 //
 // Capture types.txt from the same GOEXPERIMENT=typealloc build with
 // -ldflags=-debugtypes=4. Fetch typealloc.bin from /debug/pprof/typealloc.
@@ -22,6 +22,7 @@ import (
 	"bufio"
 	"cmp"
 	"encoding/binary"
+	"encoding/csv"
 	"flag"
 	"fmt"
 	"io"
@@ -37,8 +38,10 @@ import (
 func main() {
 	log.SetFlags(0)
 	log.SetPrefix("typealloc: ")
+	csvPath := flag.String("csv", "", "write the allocation table to a pipe-separated file")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: typealloc types.txt typealloc.bin")
+		fmt.Fprintln(os.Stderr, "usage: typealloc [-csv=filename.csv] types.txt typealloc.bin")
+		flag.PrintDefaults()
 	}
 	flag.Parse()
 	if flag.NArg() != 2 {
@@ -55,7 +58,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer dump.Close()
-	if err := report(os.Stdout, types, dump); err != nil {
+	if err := report(os.Stdout, types, dump, *csvPath); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -164,7 +167,7 @@ func readCounts(r io.Reader, entries []entry) (groups int, err error) {
 	return groups, nil
 }
 
-func report(out io.Writer, types, dump io.Reader) error {
+func report(out io.Writer, types, dump io.Reader, csvPath string) (err error) {
 	entries, err := readTypes(types)
 	if err != nil {
 		return err
@@ -178,23 +181,62 @@ func report(out io.Writer, types, dump io.Reader) error {
 		return cmp.Compare(b.count+b.sliceCount, a.count+a.sliceCount)
 	})
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprint(w, "ALLOCATIONS\t")
+	var csvWriter *csv.Writer
+	if csvPath != "" {
+		csvFile, openErr := os.Create(csvPath)
+		if openErr != nil {
+			return openErr
+		}
+		defer func() {
+			if closeErr := csvFile.Close(); err == nil {
+				err = closeErr
+			}
+		}()
+		csvWriter = csv.NewWriter(csvFile)
+		csvWriter.Comma = '|'
+	}
+	writeRow := func(row []string) error {
+		if csvWriter != nil {
+			if err := csvWriter.Write(row); err != nil {
+				return err
+			}
+		}
+		_, err := fmt.Fprintln(w, strings.Join(row, "\t"))
+		return err
+	}
+
+	header := []string{"ALLOCATIONS"}
 	if groups >= 2 {
-		fmt.Fprint(w, "OBJECTS\tSLICE_BACKING\t")
+		header = append(header, "OBJECTS", "SLICE_BACKING")
 	}
 	if groups == 4 {
-		fmt.Fprint(w, "BYTES\tOBJECT_BYTES\tSLICE_BACKING_BYTES\t")
+		header = append(header, "BYTES", "OBJECT_BYTES", "SLICE_BACKING_BYTES")
 	}
-	fmt.Fprintln(w, "INDEX\tHASH\tSIZE\tPOINTERS\tTYPE")
+	header = append(header, "INDEX", "HASH", "SIZE", "POINTERS", "TYPE")
+	if err := writeRow(header); err != nil {
+		return err
+	}
+	row := make([]string, 0, len(header))
 	for _, e := range entries {
-		fmt.Fprintf(w, "%d\t", e.count+e.sliceCount)
+		row = append(row[:0], strconv.FormatUint(e.count+e.sliceCount, 10))
 		if groups >= 2 {
-			fmt.Fprintf(w, "%d\t%d\t", e.count, e.sliceCount)
+			row = append(row, strconv.FormatUint(e.count, 10), strconv.FormatUint(e.sliceCount, 10))
 		}
 		if groups == 4 {
-			fmt.Fprintf(w, "%d\t%d\t%d\t", e.objectBytes+e.sliceBytes, e.objectBytes, e.sliceBytes)
+			row = append(row, strconv.FormatUint(e.objectBytes+e.sliceBytes, 10),
+				strconv.FormatUint(e.objectBytes, 10), strconv.FormatUint(e.sliceBytes, 10))
 		}
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n", e.index, e.hash, e.size, e.pointers, e.name)
+		row = append(row, strconv.Itoa(e.index), e.hash, e.size, e.pointers, e.name)
+		if err := writeRow(row); err != nil {
+			return err
+		}
 	}
-	return w.Flush()
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if csvWriter != nil {
+		csvWriter.Flush()
+		return csvWriter.Error()
+	}
+	return nil
 }

@@ -7,7 +7,11 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/csv"
 	"io"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -25,7 +29,7 @@ func TestReport(t *testing.T) {
 	if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
 		t.Fatal(err)
 	}
-	if err := report(&out, strings.NewReader(mapping), &dump); err != nil {
+	if err := report(&out, strings.NewReader(mapping), &dump, ""); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"ALLOCATIONS INDEX HASH SIZE POINTERS TYPE", "10 2 0x12345678 8 true *main.T", "5 0 - - - <unknown>", "5 1 0x12345678 8 false struct { A int }", "0 3 0x00000000 8 false int"}
@@ -51,7 +55,7 @@ func TestInvalidSnapshot(t *testing.T) {
 		if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
 			t.Fatal(err)
 		}
-		if err := report(io.Discard, strings.NewReader(mapping), &dump); err == nil {
+		if err := report(io.Discard, strings.NewReader(mapping), &dump, ""); err == nil {
 			t.Errorf("accepted invalid snapshot %v", words)
 		}
 	}
@@ -66,7 +70,7 @@ func TestReportSliceBacking(t *testing.T) {
 	if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
 		t.Fatal(err)
 	}
-	if err := report(&out, strings.NewReader(mapping), &dump); err != nil {
+	if err := report(&out, strings.NewReader(mapping), &dump, ""); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -96,7 +100,7 @@ func TestReportAllocatedBytes(t *testing.T) {
 	if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
 		t.Fatal(err)
 	}
-	if err := report(&out, strings.NewReader(mapping), &dump); err != nil {
+	if err := report(&out, strings.NewReader(mapping), &dump, ""); err != nil {
 		t.Fatal(err)
 	}
 	header, rest, _ := strings.Cut(out.String(), "\n")
@@ -106,5 +110,40 @@ func TestReportAllocatedBytes(t *testing.T) {
 	line, _, _ := strings.Cut(rest, "\n")
 	if got := strings.Join(strings.Fields(line), " "); got != "6 3 3 136 24 112 1 0x12345678 8 false struct { A int }" {
 		t.Errorf("unexpected report row %q", got)
+	}
+}
+
+func TestReportCSV(t *testing.T) {
+	const types = `index=1 hash=0x12345678 size=8 pointers=false type:main.Pair[int, string]
+index=2 hash=0x00000000 size=8 pointers=false type:struct { A int "tag|value" }
+`
+	var dump bytes.Buffer
+	words := []uint64{1, 12, 0, 1, 3, 0, 2, 0, 0, 8, 24, 0, 32, 0}
+	if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "allocations.csv")
+	if err := report(io.Discard, strings.NewReader(types), &dump, path); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	reader := csv.NewReader(f)
+	reader.Comma = '|'
+	got, err := reader.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{
+		{"ALLOCATIONS", "OBJECTS", "SLICE_BACKING", "BYTES", "OBJECT_BYTES", "SLICE_BACKING_BYTES", "INDEX", "HASH", "SIZE", "POINTERS", "TYPE"},
+		{"3", "1", "2", "40", "8", "32", "1", "0x12345678", "8", "false", "main.Pair[int, string]"},
+		{"3", "3", "0", "24", "24", "0", "2", "0x00000000", "8", "false", `struct { A int "tag|value" }`},
+		{"0", "0", "0", "0", "0", "0", "0", "-", "-", "-", "<unknown>"},
+	}
+	if !slices.EqualFunc(got, want, slices.Equal[[]string]) {
+		t.Errorf("CSV rows = %q, want %q", got, want)
 	}
 }
