@@ -74,14 +74,18 @@ func (g *globalStat) printGlobalStat(typeHashToName map[typeHash]string) {
 			name = "<unknown>"
 		}
 		fmt.Printf("========== TYPE 0x%x (name=%s): regular objects ==========\n", typ.hash, name)
-		fmt.Printf("Object size to number:\n")
-		printSizes(typ.objects.sizes)
+		fmt.Printf("Object size to number (slot sizes):\n")
+		printSizes(typ.objects.slotSizes)
+		fmt.Printf("Object size to number (actual sizes):\n")
+		printSizes(typ.objects.userSizes)
 		fmt.Printf("Object allocation call sites:\n")
 		printStacks(typ.objects.stacks)
 
 		fmt.Printf("========== TYPE 0x%x (name=%s): slices ==========\n", typ.hash, name)
-		fmt.Printf("Slice size to number:\n")
-		printSizes(typ.slices.sizes)
+		fmt.Printf("Slice size to number (slot sizes):\n")
+		printSizes(typ.slices.slotSizes)
+		fmt.Printf("Slice size to number (actual sizes):\n")
+		printSizes(typ.slices.userSizes)
 		fmt.Printf("Slice allocation call sites:\n")
 		printStacks(typ.slices.stacks)
 

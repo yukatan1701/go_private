@@ -34,7 +34,7 @@ func TestMergeAllocationsWithoutStacks(t *testing.T) {
 		ev := raw.Event{
 			Version: version.Current,
 			Ev:      go122.EvTypeAllocObject,
-			Args:    []uint64{0, 42, isSlice, 16, 1},
+			Args:    []uint64{0, 42, isSlice, 16, 12, 1},
 		}
 		if err := gen.readTypeAllocObject(&ev); err != nil {
 			t.Fatal(err)
@@ -46,7 +46,7 @@ func TestMergeAllocationsWithoutStacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := gs.types[42]
-	if got.totalObjNumber != 2 || got.objects.sizes[16] != 1 || got.slices.sizes[16] != 1 {
+	if got.totalObjNumber != 2 || got.objects.slotSizes[16] != 1 || got.slices.slotSizes[16] != 1 {
 		t.Fatalf("allocation counts lost: %+v", got)
 	}
 	if len(got.objects.stacks) != 0 || len(got.slices.stacks) != 0 {

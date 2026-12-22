@@ -47,12 +47,14 @@ type typeAllocInfo struct {
 	hash           typeHash
 	totalObjNumber int
 	slices         struct {
-		sizes  map[int]int
-		stacks map[*stack]int
+		slotSizes map[int]int
+		userSizes map[int]int
+		stacks    map[*stack]int
 	}
 	objects struct {
-		sizes  map[int]int
-		stacks map[*stack]int
+		slotSizes map[int]int
+		userSizes map[int]int
+		stacks    map[*stack]int
 	}
 }
 
@@ -85,7 +87,7 @@ func (gen *generation) readTypeAllocObject(ev *raw.Event) error {
 	if ev.Ev != go122.EvTypeAllocObject {
 		return fmt.Errorf("%s: invalid event: got %d, want %d", parsingErrPrefix, ev.Ev, go122.EvTypeAllocObject)
 	}
-	// Args: dt (skipped), typeHash, isSlice, size, stackId
+	// Args: dt (skipped), typeHash, isSlice, size, userSize, stackId
 	spec := ev.Version.Specs()[ev.Ev]
 	argNum := len(spec.Args)
 	if len(ev.Args) != argNum {
@@ -94,7 +96,8 @@ func (gen *generation) readTypeAllocObject(ev *raw.Event) error {
 	hash := typeHash(ev.Args[1])
 	isSlice := ev.Args[2] > 0
 	size := int(ev.Args[3])
-	stackId := ev.Args[4]
+	userSize := int(ev.Args[4])
+	stackId := ev.Args[5]
 	if _, ok := gen.stacks[stackId]; !ok {
 		gen.stacks[stackId] = newStack(stackId)
 	}
@@ -104,18 +107,22 @@ func (gen *generation) readTypeAllocObject(ev *raw.Event) error {
 		typ := &typeAllocInfo{
 			hash: hash,
 		}
-		typ.slices.sizes = make(map[int]int)
+		typ.slices.slotSizes = make(map[int]int)
+		typ.slices.userSizes = make(map[int]int)
 		typ.slices.stacks = make(map[*stack]int)
-		typ.objects.sizes = make(map[int]int)
+		typ.objects.slotSizes = make(map[int]int)
+		typ.objects.userSizes = make(map[int]int)
 		typ.objects.stacks = make(map[*stack]int)
 		gen.types[hash] = typ
 	}
 	typ := gen.types[hash]
 	if isSlice {
-		typ.slices.sizes[size]++
+		typ.slices.slotSizes[size]++
+		typ.slices.userSizes[userSize]++
 		typ.slices.stacks[stck]++
 	} else {
-		typ.objects.sizes[size]++
+		typ.objects.slotSizes[size]++
+		typ.objects.userSizes[userSize]++
 		typ.objects.stacks[stck]++
 	}
 	typ.totalObjNumber++

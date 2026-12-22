@@ -121,14 +121,14 @@ func (tl traceLocker) HeapObjectAlloc(addr uintptr, typ *abi.Type) {
 	tl.eventWriter(traceGoRunning, traceProcRunning).event(traceEvHeapObjectAlloc, traceHeapObjectID(addr), tl.rtype(typ))
 }
 
-// TypeAllocObject records an allocation's type, slice backing flag, allocator
-// slot size in bytes, and stack.
-func (tl traceLocker) TypeAllocObject(typ *_type, isSlice bool, size uintptr) {
+// TypeAllocObject records an allocation's type, slice backing flag, accounted
+// size, original requested size, and stack. Both sizes are in bytes.
+func (tl traceLocker) TypeAllocObject(typ *_type, isSlice bool, size, userSize uintptr) {
 	var hash traceArg
 	if typ != nil {
 		hash = traceArg(typ.Hash)
 	}
-	tl.eventWriter(traceGoRunning, traceProcRunning).event(traceEvTypeAllocObject, hash, traceArg(bool2int(isSlice)), traceArg(size), tl.stack(6))
+	tl.eventWriter(traceGoRunning, traceProcRunning).event(traceEvTypeAllocObject, hash, traceArg(bool2int(isSlice)), traceArg(size), traceArg(userSize), tl.stack(6))
 }
 
 // HeapObjectFree records that an object at addr is about to be freed.

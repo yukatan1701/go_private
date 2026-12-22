@@ -159,7 +159,7 @@ func TestTypeAllocTrace(t *testing.T) {
 		}
 		var got [2]int
 		var typeID uint64
-		var sizes [2]uint64
+		var sizes, userSizes [2]uint64
 		sawUntyped := false
 		for {
 			event, err := reader.ReadEvent()
@@ -171,7 +171,7 @@ func TestTypeAllocTrace(t *testing.T) {
 			}
 			if event.Kind() == trace.EventExperimental && event.Experimental().Name == "TypeAllocObject" {
 				exp := event.Experimental()
-				if len(exp.Args) != 4 || exp.ArgNames[1] != "isslice" || exp.ArgNames[2] != "size" || exp.Args[1] > 1 {
+				if len(exp.Args) != 5 || exp.ArgNames[1] != "isslice" || exp.ArgNames[2] != "size" || exp.ArgNames[3] != "usersize" || exp.Args[1] > 1 {
 					t.Fatalf("invalid allocation event arguments: %v", exp)
 				}
 				if test.unknown {
@@ -192,6 +192,7 @@ func TestTypeAllocTrace(t *testing.T) {
 				}
 				got[exp.Args[1]]++
 				sizes[exp.Args[1]] = exp.Args[2]
+				userSizes[exp.Args[1]] = exp.Args[3]
 				if exp.Args[0] == 0 || event.Stack() == trace.NoStack {
 					t.Errorf("missing type or stack ID in %v", event)
 				}
@@ -210,6 +211,9 @@ func TestTypeAllocTrace(t *testing.T) {
 		}
 		if test.query != "" {
 			payload := uint64(abi.TypeFor[traceSelectedObject]().Size_)
+			if want := [2]uint64{payload, 3 * payload}; userSizes != want {
+				t.Errorf("user sizes for object and slice backing: got %v, want %v", userSizes, want)
+			}
 			if sizes[0] <= payload || sizes[1] <= 3*payload || sizes[0] >= sizes[1] {
 				t.Errorf("unexpected rounded sizes for object and slice backing: %v", sizes)
 			}

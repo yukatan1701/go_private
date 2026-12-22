@@ -39,8 +39,9 @@ func (c *typeAllocStats) initTypeAllocCounts() {
 
 // Called with preemption disabled, once per nonzero allocation request,
 // including tiny objects packed into an existing block. size is the span's
-// element size, which includes any inline GC header and allocator rounding.
-func (c *typeAllocStats) recordTypeAlloc(typ *_type, sliceBacking bool, size uintptr) {
+// element size, or userSize for tiny allocations. userSize is the original
+// allocation request before adding allocator overhead.
+func (c *typeAllocStats) recordTypeAlloc(typ *_type, sliceBacking bool, size, userSize uintptr) {
 	typeIndex := typeAllocIndex(typ)
 	index := int(typeIndex)
 	if sliceBacking {
@@ -67,7 +68,7 @@ func (c *typeAllocStats) recordTypeAlloc(typ *_type, sliceBacking bool, size uin
 	}
 	tl := traceAcquire()
 	if tl.ok() {
-		tl.TypeAllocObject(typ, sliceBacking, size)
+		tl.TypeAllocObject(typ, sliceBacking, size, userSize)
 		traceRelease(tl)
 	}
 }

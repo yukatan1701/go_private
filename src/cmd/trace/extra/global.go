@@ -61,12 +61,14 @@ type globalTypeAllocInfo struct {
 	hash           typeHash
 	totalObjNumber int
 	slices         struct {
-		sizes  map[int]int
-		stacks map[*globalStack]int
+		slotSizes map[int]int
+		userSizes map[int]int
+		stacks    map[*globalStack]int
 	}
 	objects struct {
-		sizes  map[int]int
-		stacks map[*globalStack]int
+		slotSizes map[int]int
+		userSizes map[int]int
+		stacks    map[*globalStack]int
 	}
 }
 
@@ -160,9 +162,11 @@ func (g *globalStat) addGeneration(gen *generation) error {
 	for _, typ := range gen.types {
 		if _, ok := g.types[typ.hash]; !ok {
 			gtyp := &globalTypeAllocInfo{hash: typ.hash}
-			gtyp.slices.sizes = make(map[int]int)
+			gtyp.slices.slotSizes = make(map[int]int)
+			gtyp.slices.userSizes = make(map[int]int)
 			gtyp.slices.stacks = make(map[*globalStack]int)
-			gtyp.objects.sizes = make(map[int]int)
+			gtyp.objects.slotSizes = make(map[int]int)
+			gtyp.objects.userSizes = make(map[int]int)
 			gtyp.objects.stacks = make(map[*globalStack]int)
 			g.types[typ.hash] = gtyp
 		}
@@ -170,8 +174,11 @@ func (g *globalStat) addGeneration(gen *generation) error {
 		gtyp.totalObjNumber += typ.totalObjNumber
 		// Keep size counts even when a truncated trace omits stack records.
 		// slices
-		for size, num := range typ.slices.sizes {
-			gtyp.slices.sizes[size] += num
+		for size, num := range typ.slices.slotSizes {
+			gtyp.slices.slotSizes[size] += num
+		}
+		for size, num := range typ.slices.userSizes {
+			gtyp.slices.userSizes[size] += num
 		}
 		for st, num := range typ.slices.stacks {
 			if len(st.frames) == 0 {
@@ -185,8 +192,11 @@ func (g *globalStat) addGeneration(gen *generation) error {
 		}
 
 		// regular objects
-		for size, num := range typ.objects.sizes {
-			gtyp.objects.sizes[size] += num
+		for size, num := range typ.objects.slotSizes {
+			gtyp.objects.slotSizes[size] += num
+		}
+		for size, num := range typ.objects.userSizes {
+			gtyp.objects.userSizes[size] += num
 		}
 		for st, num := range typ.objects.stacks {
 			if len(st.frames) == 0 {

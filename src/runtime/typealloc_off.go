@@ -8,6 +8,6 @@ package runtime
 
 type typeAllocStats struct{}
 
-func (*typeAllocStats) initTypeAllocCounts()                  {}
-func (*typeAllocStats) recordTypeAlloc(*_type, bool, uintptr) {}
-func (*typeAllocStats) releaseTypeAllocCounts()               {}
+func (*typeAllocStats) initTypeAllocCounts()                           {}
+func (*typeAllocStats) recordTypeAlloc(*_type, bool, uintptr, uintptr) {}
+func (*typeAllocStats) releaseTypeAllocCounts()                        {}

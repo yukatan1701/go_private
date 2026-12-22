@@ -107,7 +107,7 @@ const (
 	EvGoroutineStackAlloc // stack alloc [timestamp, id, order]
 	EvGoroutineStackFree  // stack free [timestamp, id]
 
-	EvTypeAllocObject // object allocation by type [timestamp, type, isslice, size, stack]
+	EvTypeAllocObject // object allocation by type [timestamp, type, isslice, size, usersize, stack]
 )
 
 // EventString returns the name of a Go 1.22 event.
@@ -459,9 +459,9 @@ var specs = [...]event.Spec{
 	},
 	EvTypeAllocObject: event.Spec{
 		Name:         "TypeAllocObject",
-		Args:         []string{"dt", "type", "isslice", "size", "stack"},
+		Args:         []string{"dt", "type", "isslice", "size", "usersize", "stack"},
 		IsTimedEvent: true,
-		StackIDs:     []int{4},
+		StackIDs:     []int{5},
 		Experiment:   AllocFree,
 	},
 }

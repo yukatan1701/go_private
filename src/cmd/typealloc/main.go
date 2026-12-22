@@ -14,8 +14,8 @@
 // establish that the files came from the same build.
 // SIZE and POINTERS describe a single value of the listed type.
 // BYTES sums allocator slot sizes for objects and slice backings. Tiny
-// requests count the full slot per request, including when a slot is shared.
-// Older snapshots with byte totals may contain requested sizes instead.
+// allocations contribute their requested sizes. Older snapshots may account
+// for bytes differently.
 package main
 
 import (

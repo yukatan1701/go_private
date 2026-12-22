@@ -90,10 +90,24 @@ go tool trace -profextra=typealloc -depth=5 -typenamesfile=types.txt -tracelistf
 7. There are two sections for each type in the report: for regular objects and for slices:
 ```
 ========== TYPE 0x651d6272 (name=uint8): slices ==========
-Slice size to number:
-	16 bytes: 1505 objects
-	32 bytes: 1455 objects
+Slice size to number (slot sizes):
+    5 bytes: 1 objects
+    6 bytes: 9 objects
+    8 bytes: 15 objects
+    9 bytes: 4 objects
+    16 bytes: 916 objects
+    32 bytes: 919 objects
 	....
+Slice size to number (actual sizes):
+    5 bytes: 1 objects
+    6 bytes: 9 objects
+    8 bytes: 15 objects
+    9 bytes: 4 objects
+    16 bytes: 916 objects
+    30 bytes: 4 objects
+    32 bytes: 915 objects
+    ...
+    ....
 Slice allocation call sites:
 Stack 0: 15922 allocations
     #0 runtime.growslice:273    /home/jlapenko/golang/src/runtime/slice.go:273
@@ -107,8 +121,10 @@ Stack 1: 13025 allocations
 	...
 	
 ========== TYPE 0x96671313 (name=command-line-arguments.JSONNode): regular objects ==========
-Object size to number:
-    80 bytes: 230508 objects
+Object size to number (slot sizes):
+    80 bytes: 38418 objects
+Object size to number (actual sizes):
+    80 bytes: 38418 objects
 Object allocation call sites:
 Stack 0: 76830 allocations
     #0 reflect.unsafe_New:1779    /home/jlapenko/golang/src/runtime/malloc.go:1779

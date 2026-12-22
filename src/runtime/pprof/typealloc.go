@@ -26,8 +26,8 @@ func typeAllocSnapshot(buf []uint64, reset bool) []uint64
 // uint64 values: the P count, then for each P its counter count and counters
 // in linker index order. Each P's counters contain a group for object
 // allocation counts, a group for slice backing allocation counts, and then
-// the corresponding groups for allocator slot bytes. Tiny requests count
-// the full tiny slot even when shared. Each group starts with index zero
+// the corresponding groups for allocator slot bytes. Tiny allocations
+// count their requested size. Each group starts with index zero
 // for unknown types. Closing done during collection cancels the
 // request without writing a profile.
 func WriteTypeAlloc(w io.Writer, d time.Duration, done <-chan struct{}) error {
