@@ -31,6 +31,7 @@
 package ld
 
 import (
+	"bufio"
 	"cmd/internal/obj"
 	"cmd/internal/objabi"
 	"cmd/link/internal/loader"
@@ -38,6 +39,8 @@ import (
 	"debug/elf"
 	"fmt"
 	"internal/buildcfg"
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -519,6 +522,20 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 	// in cmd/internal/obj.contentHashSection.
 	nsym := loader.Sym(ldr.NSym())
 	symGroupType := make([]sym.SymKind, nsym)
+	debugTypes := *flagDebugTypes
+	var typeReport io.Writer = os.Stdout
+	var typeReportFile *os.File
+	var typeReportBuffer *bufio.Writer
+	if *flagTypesFile != "" {
+		var err error
+		typeReportFile, err = os.Create(*flagTypesFile)
+		if err != nil {
+			Exitf("cannot create type report: %v", err)
+		}
+		typeReportBuffer = bufio.NewWriter(typeReportFile)
+		typeReport = typeReportBuffer
+		debugTypes = 4
+	}
 	var typeCount int
 	if buildcfg.Experiment.TypeAlloc && ctxt.BuildMode != BuildModePlugin && !ctxt.linkShared {
 		ctxt.typeAllocIndices = make(map[loader.Sym]uint32)
@@ -582,24 +599,24 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 		// in go:func.* end up there.
 		case strings.HasPrefix(name, "type:"):
 			// The type section also contains auxiliary data such as names.
-			if (*flagDebugTypes > 0 || ctxt.typeAllocIndices != nil) && ldr.IsGoType(s) {
+			if (debugTypes > 0 || ctxt.typeAllocIndices != nil) && ldr.IsGoType(s) {
 				typeCount++
 				if ctxt.typeAllocIndices != nil {
 					// Zero is reserved for allocations without a static type.
 					ctxt.typeAllocIndices[s] = uint32(typeCount)
 				}
-				if *flagDebugTypes >= 2 && *flagDebugTypes <= 4 {
+				if debugTypes >= 2 && debugTypes <= 4 {
 					data := ldr.Data(s)
 					// abi.Type.Hash follows Size_ and PtrBytes.
 					hash := ctxt.Arch.ByteOrder.Uint32(data[2*ctxt.Arch.PtrSize:])
-					if *flagDebugTypes == 4 {
+					if debugTypes == 4 {
 						size := decodetypeSize(ctxt.Arch, data)
 						pointers := decodetypePtrdata(ctxt.Arch, data) != 0
-						fmt.Printf("index=%d hash=0x%08x size=%d pointers=%t %s\n", typeCount, hash, size, pointers, name)
-					} else if *flagDebugTypes == 3 {
-						fmt.Printf("0x%08x %s pointers=%t\n", hash, name, decodetypePtrdata(ctxt.Arch, data) != 0)
+						fmt.Fprintf(typeReport, "index=%d hash=0x%08x size=%d pointers=%t %s\n", typeCount, hash, size, pointers, name)
+					} else if debugTypes == 3 {
+						fmt.Fprintf(typeReport, "0x%08x %s pointers=%t\n", hash, name, decodetypePtrdata(ctxt.Arch, data) != 0)
 					} else {
-						fmt.Printf("0x%08x %s\n", hash, name)
+						fmt.Fprintf(typeReport, "0x%08x %s\n", hash, name)
 					}
 				}
 			}
@@ -626,8 +643,17 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 		count.Grow(4)
 		count.SetUint32(ctxt.Arch, 0, uint32(typeCount))
 	}
-	if *flagDebugTypes > 0 {
-		fmt.Printf("Go type descriptors: %d\n", typeCount)
+	if debugTypes > 0 {
+		fmt.Fprintf(typeReport, "Go type descriptors: %d\n", typeCount)
+	}
+
+	if typeReportFile != nil {
+		if err := typeReportBuffer.Flush(); err != nil {
+			Exitf("cannot write type report: %v", err)
+		}
+		if err := typeReportFile.Close(); err != nil {
+			Exitf("cannot close type report: %v", err)
+		}
 	}
 
 	if ctxt.BuildMode == BuildModeShared {
