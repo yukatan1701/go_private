@@ -21,6 +21,15 @@ func runtime_mapaccess1_fast64(typ *abi.SwissMapType, m *Map, key uint64) unsafe
 		race.ReadPC(unsafe.Pointer(m), callerpc, pc)
 	}
 
+	if traceMapEnabled {
+		var id, used uint64
+		if m != nil {
+			id = m.id
+			used = m.used
+		}
+		traceMapAccess(id, typ.Hash, uint64(key), false, used, traceMap64)
+	}
+
 	if m == nil || m.Used() == 0 {
 		return unsafe.Pointer(&zeroVal[0])
 	}
@@ -88,6 +97,15 @@ func runtime_mapaccess2_fast64(typ *abi.SwissMapType, m *Map, key uint64) (unsaf
 		callerpc := sys.GetCallerPC()
 		pc := abi.FuncPCABIInternal(runtime_mapaccess2_fast64)
 		race.ReadPC(unsafe.Pointer(m), callerpc, pc)
+	}
+
+	if traceMapEnabled {
+		var id, used uint64
+		if m != nil {
+			id = m.id
+			used = m.used
+		}
+		traceMapAccess(id, typ.Hash, uint64(key), true, used, traceMap64)
 	}
 
 	if m == nil || m.Used() == 0 {
@@ -209,7 +227,7 @@ func runtime_mapassign_fast64(typ *abi.SwissMapType, m *Map, key uint64) unsafe.
 	hash := typ.Hasher(abi.NoEscape(unsafe.Pointer(&k)), m.seed)
 
 	if traceMapEnabled {
-		traceMapAssign(m.id, typ.Hash, hash, key, m.used, traceMapAssign64)
+		traceMapAssign(m.id, typ.Hash, hash, key, m.used, traceMap64)
 	}
 
 	// Set writing after calling Hasher, since Hasher may panic, in which
@@ -385,7 +403,7 @@ func runtime_mapassign_fast64ptr(typ *abi.SwissMapType, m *Map, key unsafe.Point
 	hash := typ.Hasher(abi.NoEscape(unsafe.Pointer(&k)), m.seed)
 
 	if traceMapEnabled {
-		traceMapAssign(m.id, typ.Hash, hash, uint64(uintptr(key)), m.used, traceMapAssign64ptr)
+		traceMapAssign(m.id, typ.Hash, hash, uint64(uintptr(key)), m.used, traceMap64ptr)
 	}
 
 	// Set writing after calling Hasher, since Hasher may panic, in which

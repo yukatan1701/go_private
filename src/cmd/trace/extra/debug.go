@@ -66,19 +66,19 @@ func (s *stack) printStackSequences() {
 	}
 }
 
-func (k traceMapAssignKind) String() string {
+func (k traceMapKind) String() string {
 	switch k {
-	case traceMapAssignUnknown:
+	case traceMapUnknown:
 		return "unknown"
-	case traceMapAssign32:
+	case traceMap32:
 		return "32"
-	case traceMapAssign32ptr:
+	case traceMap32ptr:
 		return "32ptr"
-	case traceMapAssign64:
+	case traceMap64:
 		return "64"
-	case traceMapAssign64ptr:
+	case traceMap64ptr:
 		return "64ptr"
-	case traceMapAssignString:
+	case traceMapString:
 		return "string"
 	default:
 		return "other"
@@ -152,7 +152,7 @@ func (g *globalStat) printGenerationStat(gen *generation) {
 		if len(st.maps) > 0 {
 			printDebug("Map info:\n")
 			caps := make(map[uint64]uint64)
-			kinds := make(map[traceMapAssignKind]uint64)
+			kinds := make(map[traceMapKind]uint64)
 			//keys := make(map[])
 			writeStacks := make(map[*stack]bool)
 			for _, info := range st.maps {
@@ -174,7 +174,7 @@ func (g *globalStat) printGenerationStat(gen *generation) {
 				num := caps[c]
 				printDebug("\t%d -> %d\n", c, num)
 			}
-			kindsSorted := make([]traceMapAssignKind, 0, len(kinds))
+			kindsSorted := make([]traceMapKind, 0, len(kinds))
 			for kind := range kinds {
 				kindsSorted = append(kindsSorted, kind)
 			}

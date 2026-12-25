@@ -54,6 +54,15 @@ func runtime_mapaccess1(typ *abi.SwissMapType, m *Map, key unsafe.Pointer) unsaf
 		asan.Read(key, typ.Key.Size_)
 	}
 
+	if traceMapEnabled {
+		var id, used uint64
+		if m != nil {
+			id = m.id
+			used = m.used
+		}
+		traceMapAccess(id, typ.Hash, uint64(uintptr(key)), false, used, traceMapGeneric)
+	}
+
 	if m == nil || m.Used() == 0 {
 		if err := mapKeyError(typ, key); err != nil {
 			panic(err) // see issue 23734
@@ -126,6 +135,15 @@ func runtime_mapaccess2(typ *abi.SwissMapType, m *Map, key unsafe.Pointer) (unsa
 	}
 	if asan.Enabled && m != nil {
 		asan.Read(key, typ.Key.Size_)
+	}
+
+	if traceMapEnabled {
+		var id, used uint64
+		if m != nil {
+			id = m.id
+			used = m.used
+		}
+		traceMapAccess(id, typ.Hash, uint64(uintptr(key)), true, used, traceMapGeneric)
 	}
 
 	if m == nil || m.Used() == 0 {
@@ -211,7 +229,7 @@ func runtime_mapassign(typ *abi.SwissMapType, m *Map, key unsafe.Pointer) unsafe
 	hash := typ.Hasher(key, m.seed)
 
 	if traceMapEnabled {
-		traceMapAssign(m.id, typ.Hash, hash, 0, m.used, traceMapAssignGeneric)
+		traceMapAssign(m.id, typ.Hash, hash, 0, m.used, traceMapGeneric)
 	}
 
 	// Set writing after calling Hasher, since Hasher may panic, in which

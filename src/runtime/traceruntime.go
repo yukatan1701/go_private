@@ -646,6 +646,20 @@ func (tl traceLocker) MapAssign(id uint64, typehash uint32, keyhash uint64, valu
 		tl.stack(4))
 }
 
+// MapAccess emits a MapAccess event.
+// id, typehash, key, is2, length, uint8(kind)
+func (tl traceLocker) MapAccess(id uint64, typehash uint32, key uint64, is2 byte, length uint64, kind uint8) {
+	tl.eventWriter(traceGoRunning, traceProcRunning).event(
+		traceEvMapAccess,
+		traceArg(id),
+		traceArg(uint64(typehash)),
+		traceArg(uint64(key)),
+		traceArg(uint64(is2)),
+		traceArg(length),
+		traceArg(uint64(kind)),
+		tl.stack(4))
+}
+
 func (tl traceLocker) NewMap(id uint64, typehash uint32, hint uintptr, capacity uint64) {
 	tl.eventWriter(traceGoRunning, traceProcRunning).event(
 		traceEvNewMap,

@@ -115,6 +115,7 @@ const (
 	EvGrowMap
 	EvMapAssign
 	EvNewMap
+	EvMapAccess
 )
 
 // EventString returns the name of a Go 1.22 event.
@@ -481,6 +482,13 @@ var specs = [...]event.Spec{
 	EvMapAssign: {
 		Name:         "MapAssign",
 		Args:         []string{"dt", "id", "typehash", "keyhash", "value", "length", "kind", "stack"},
+		IsTimedEvent: true,
+		StackIDs:     []int{7},
+		Experiment:   MapAccess,
+	},
+	EvMapAccess: {
+		Name:         "MapAccess",
+		Args:         []string{"dt", "id", "typehash", "key", "is2", "length", "kind", "stack"},
 		IsTimedEvent: true,
 		StackIDs:     []int{7},
 		Experiment:   MapAccess,

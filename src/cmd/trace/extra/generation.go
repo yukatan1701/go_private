@@ -83,16 +83,16 @@ type generation struct {
 	//mapIdToRootStack map[uint64]*stack
 }
 
-type traceMapAssignKind uint8
+type traceMapKind uint8
 
 const (
-	traceMapAssignUnknown traceMapAssignKind = iota
-	traceMapAssign32
-	traceMapAssign32ptr
-	traceMapAssign64
-	traceMapAssign64ptr
-	traceMapAssignString
-	traceMapAssignGeneric
+	traceMapUnknown traceMapKind = iota
+	traceMap32
+	traceMap32ptr
+	traceMap64
+	traceMap64ptr
+	traceMapString
+	traceMapGeneric
 )
 
 type mapExtraInfo struct {
@@ -107,7 +107,7 @@ type mapInfo struct {
 	typehash  typeHash
 	// key -> value
 	keys       map[uintptr]uint64
-	kind       traceMapAssignKind
+	kind       traceMapKind
 	hint       uint64
 	startCap   uint64
 	endCap     uint64
@@ -122,7 +122,7 @@ type globalMap struct {
 	typehash   typeHash
 	// key -> value
 	keys       map[uintptr]uint64
-	kind       traceMapAssignKind
+	kind       traceMapKind
 	lengths    map[uint64]int
 	capacities map[uint64]int
 }
@@ -296,7 +296,7 @@ func (gen *generation) readMapAssign(ev *raw.Event) error {
 	key := uintptr(ev.Args[3])
 	value := uint64(ev.Args[4])
 	length := uint64(ev.Args[5])
-	kind := traceMapAssignKind(ev.Args[6])
+	kind := traceMapKind(ev.Args[6])
 	stackId := ev.Args[7]
 	if _, ok := gen.stacks[stackId]; !ok {
 		gen.stacks[stackId] = newStack(stackId)
@@ -309,7 +309,7 @@ func (gen *generation) readMapAssign(ev *raw.Event) error {
 		info = &mapInfo{
 			id:       id,
 			typehash: typehash,
-			kind:     traceMapAssignUnknown,
+			kind:     traceMapUnknown,
 			keys:     make(map[uintptr]uint64),
 			hint:     0, // ???
 			startCap: 0, // TODO: ???
@@ -358,7 +358,7 @@ func (gen *generation) readGrowMap(ev *raw.Event) error {
 		info = &mapInfo{
 			id:       id,
 			typehash: typehash,
-			kind:     traceMapAssignUnknown,
+			kind:     traceMapUnknown,
 			keys:     make(map[uintptr]uint64),
 			startCap: capacity,
 			endCap:   capacity,
@@ -404,7 +404,7 @@ func (gen *generation) readNewMap(ev *raw.Event) error {
 		info = &mapInfo{
 			id:       id,
 			typehash: typehash,
-			kind:     traceMapAssignUnknown,
+			kind:     traceMapUnknown,
 			keys:     make(map[uintptr]uint64),
 			hint:     hint,
 			startCap: 0,

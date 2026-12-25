@@ -1009,16 +1009,16 @@ func traceGrowMap(id uint64, hash uint32, used uint64, capacity uint64)
 //go:linkname traceNewMap runtime.traceNewMap
 func traceNewMap(id uint64, typehash uint32, hint uintptr, capacity uint64)
 
-type traceMapAssignKind uint8
+type traceMapKind uint8
 
 const (
-	traceMapAssignUnknown traceMapAssignKind = iota
-	traceMapAssign32
-	traceMapAssign32ptr
-	traceMapAssign64
-	traceMapAssign64ptr
-	traceMapAssignString
-	traceMapAssignGeneric
+	traceMapUnknown traceMapKind = iota
+	traceMap32
+	traceMap32ptr
+	traceMap64
+	traceMap64ptr
+	traceMapString
+	traceMapGeneric
 )
 
 // traceMapEnabled is a fast-path hint, like runtime's enabledGrowslice.
@@ -1058,7 +1058,10 @@ func mapCapacity(m *Map) uint64 {
 }
 
 //go:linkname traceMapAssign runtime.traceMapAssign
-func traceMapAssign(id uint64, typehash uint32, keyhash uintptr, value uint64, length uint64, kind traceMapAssignKind)
+func traceMapAssign(id uint64, typehash uint32, keyhash uintptr, value uint64, length uint64, kind traceMapKind)
+
+//go:linkname traceMapAccess runtime.traceMapAccess
+func traceMapAccess(id uint64, typehash uint32, key uint64, is2 bool, length uint64, kind traceMapKind)
 
 // Replaces the table with one larger table or two split tables to fit more
 // entries. Since the table is replaced, t is now stale and should not be
