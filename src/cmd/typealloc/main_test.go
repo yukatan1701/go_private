@@ -29,7 +29,7 @@ func TestReport(t *testing.T) {
 	if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
 		t.Fatal(err)
 	}
-	if err := report(&out, strings.NewReader(mapping), &dump, ""); err != nil {
+	if err := reportText(&out, strings.NewReader(mapping), &dump, ""); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"ALLOCATIONS INDEX HASH SIZE POINTERS TYPE", "10 2 0x12345678 8 true *main.T", "5 0 - - - <unknown>", "5 1 0x12345678 8 false struct { A int }", "0 3 0x00000000 8 false int"}
@@ -55,7 +55,7 @@ func TestInvalidSnapshot(t *testing.T) {
 		if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
 			t.Fatal(err)
 		}
-		if err := report(io.Discard, strings.NewReader(mapping), &dump, ""); err == nil {
+		if err := reportText(io.Discard, strings.NewReader(mapping), &dump, ""); err == nil {
 			t.Errorf("accepted invalid snapshot %v", words)
 		}
 	}
@@ -70,7 +70,7 @@ func TestReportSliceBacking(t *testing.T) {
 	if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
 		t.Fatal(err)
 	}
-	if err := report(&out, strings.NewReader(mapping), &dump, ""); err != nil {
+	if err := reportText(&out, strings.NewReader(mapping), &dump, ""); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -100,7 +100,7 @@ func TestReportAllocatedBytes(t *testing.T) {
 	if err := binary.Write(&dump, binary.LittleEndian, words); err != nil {
 		t.Fatal(err)
 	}
-	if err := report(&out, strings.NewReader(mapping), &dump, ""); err != nil {
+	if err := reportText(&out, strings.NewReader(mapping), &dump, ""); err != nil {
 		t.Fatal(err)
 	}
 	header, rest, _ := strings.Cut(out.String(), "\n")
@@ -123,7 +123,7 @@ index=2 hash=0x00000000 size=8 pointers=false type:struct { A int "tag|value" }
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "allocations.csv")
-	if err := report(io.Discard, strings.NewReader(types), &dump, path); err != nil {
+	if err := reportText(io.Discard, strings.NewReader(types), &dump, path); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(path)
@@ -146,4 +146,12 @@ index=2 hash=0x00000000 size=8 pointers=false type:struct { A int "tag|value" }
 	if !slices.EqualFunc(got, want, slices.Equal[[]string]) {
 		t.Errorf("CSV rows = %q, want %q", got, want)
 	}
+}
+
+func reportText(out io.Writer, types, dump io.Reader, csvPath string) error {
+	entries, err := readTypes(types)
+	if err != nil {
+		return err
+	}
+	return report(out, entries, dump, csvPath)
 }

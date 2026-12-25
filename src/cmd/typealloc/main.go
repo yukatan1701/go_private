@@ -6,7 +6,9 @@
 //
 // Usage:
 //
-//	typealloc [-csv=filename.csv] types.txt typealloc.bin
+//	typealloc -extract=./application
+//	typealloc -allocstat=typealloc.bin -binary=./application [-csv=filename.csv]
+//	typealloc -allocstat=typealloc.bin -typelist=types.txt [-csv=filename.csv]
 //
 // Capture types.txt from the same GOEXPERIMENT=typealloc build with
 // -ldflags=-debugtypes=4. Fetch typealloc.bin from /debug/pprof/typealloc.
@@ -38,29 +40,89 @@ import (
 func main() {
 	log.SetFlags(0)
 	log.SetPrefix("typealloc: ")
-	csvPath := flag.String("csv", "", "write the allocation table to a pipe-separated file")
-	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: typealloc [-csv=filename.csv] types.txt typealloc.bin")
-		flag.PrintDefaults()
-	}
-	flag.Parse()
-	if flag.NArg() != 2 {
-		flag.Usage()
-		os.Exit(2)
-	}
-	types, err := os.Open(flag.Arg(0))
-	if err != nil {
+	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil && err != flag.ErrHelp {
 		log.Fatal(err)
 	}
-	defer types.Close()
-	dump, err := os.Open(flag.Arg(1))
+}
+
+func run(args []string, out, diagnostics io.Writer) error {
+	flags := flag.NewFlagSet("typealloc", flag.ContinueOnError)
+	flags.SetOutput(diagnostics)
+	extract := flags.String("extract", "", "extract type metadata from an ELF binary")
+	allocstat := flags.String("allocstat", "", "read runtime allocation statistics from a file")
+	binaryPath := flags.String("binary", "", "read type metadata from an ELF binary")
+	typeList := flags.String("typelist", "", "read type metadata from a -debugtypes=4 text file")
+	csvPath := flags.String("csv", "", "write the allocation table to a pipe-separated file")
+	flags.Usage = func() {
+		fmt.Fprintln(diagnostics, "usage: typealloc -extract=./application")
+		fmt.Fprintln(diagnostics, "       typealloc -allocstat=typealloc.bin -binary=./application [-csv=filename.csv]")
+		fmt.Fprintln(diagnostics, "       typealloc -allocstat=typealloc.bin -typelist=types.txt [-csv=filename.csv]")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+
+	if *extract != "" {
+		var ignored []string
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name != "extract" {
+				ignored = append(ignored, "-"+f.Name)
+			}
+		})
+		if flags.NArg() != 0 {
+			ignored = append(ignored, "positional arguments")
+		}
+		if len(ignored) != 0 {
+			fmt.Fprintf(diagnostics, "typealloc: warning: -extract ignores %s\n", strings.Join(ignored, ", "))
+		}
+		entries, err := readBinaryTypes(*extract)
+		if err != nil {
+			return err
+		}
+		return writeTypeList(out, entries)
+	}
+
+	// Preserve the original invocation with two positional filenames.
+	if flags.NArg() == 2 && *allocstat == "" && *binaryPath == "" && *typeList == "" {
+		*typeList, *allocstat = flags.Arg(0), flags.Arg(1)
+	} else if flags.NArg() != 0 {
+		flags.Usage()
+		return fmt.Errorf("unexpected positional arguments")
+	}
+	if *allocstat == "" || *binaryPath == "" && *typeList == "" {
+		flags.Usage()
+		return fmt.Errorf("-allocstat and either -binary or -typelist are required")
+	}
+
+	var entries []entry
+	var err error
+	if *binaryPath != "" {
+		if *typeList != "" {
+			fmt.Fprintln(diagnostics, "typealloc: warning: -binary takes precedence over -typelist; ignoring -typelist")
+		}
+		entries, err = readBinaryTypes(*binaryPath)
+	} else {
+		types, err := os.Open(*typeList)
+		if err != nil {
+			return err
+		}
+		defer types.Close()
+		entries, err = readTypes(types)
+		if err != nil {
+			return err
+		}
+	}
 	if err != nil {
-		log.Fatal(err)
+		return err
+	}
+
+	dump, err := os.Open(*allocstat)
+	if err != nil {
+		return err
 	}
 	defer dump.Close()
-	if err := report(os.Stdout, types, dump, *csvPath); err != nil {
-		log.Fatal(err)
-	}
+	return report(out, entries, dump, *csvPath)
 }
 
 type entry struct {
@@ -72,10 +134,12 @@ type entry struct {
 	objectBytes, sliceBytes uint64
 }
 
+var unknownEntry = entry{hash: "-", name: "<unknown>", size: "-", pointers: "-"}
+
 var descriptor = regexp.MustCompile(`^index=([0-9]+) hash=(0x[0-9a-fA-F]{8}) size=([0-9]+) pointers=(true|false) type:(.+)$`)
 
 func readTypes(r io.Reader) ([]entry, error) {
-	entries := []entry{{hash: "-", name: "<unknown>", size: "-", pointers: "-"}}
+	entries := []entry{unknownEntry}
 	reader := bufio.NewReader(r)
 	for lineNo := 1; ; lineNo++ {
 		line, err := reader.ReadString('\n')
@@ -167,11 +231,7 @@ func readCounts(r io.Reader, entries []entry) (groups int, err error) {
 	return groups, nil
 }
 
-func report(out io.Writer, types, dump io.Reader, csvPath string) (err error) {
-	entries, err := readTypes(types)
-	if err != nil {
-		return err
-	}
+func report(out io.Writer, entries []entry, dump io.Reader, csvPath string) (err error) {
 	groups, err := readCounts(dump, entries)
 	if err != nil {
 		return err
