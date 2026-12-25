@@ -98,6 +98,9 @@ const (
 type mapExtraInfo struct {
 	// stack -> has growth
 	writeStacks map[*stack]bool
+	readStacks  map[*stack]bool
+	read1       int
+	read2       int
 	//maxUsed     int
 }
 
@@ -316,6 +319,7 @@ func (gen *generation) readMapAssign(ev *raw.Event) error {
 			endCap:   0,
 			extra: mapExtraInfo{
 				writeStacks: make(map[*stack]bool),
+				readStacks:  make(map[*stack]bool),
 			},
 		}
 		gen.maps[id] = info
@@ -328,6 +332,62 @@ func (gen *generation) readMapAssign(ev *raw.Event) error {
 	info.keys[key] = value
 	if _, ok := info.extra.writeStacks[stck]; !ok {
 		info.extra.writeStacks[stck] = false
+	}
+	return nil
+}
+
+func (gen *generation) readMapAccess(ev *raw.Event) error {
+	if ev.Ev != go122.EvMapAccess {
+		return fmt.Errorf("%s: invalid event: got %d, want %d", parsingErrPrefix, ev.Ev, go122.EvMapAccess)
+	}
+	// Args: dt (skipped), id, typehash, key, is2, length, kind, stackId
+	spec := ev.Version.Specs()[ev.Ev]
+	argNum := len(spec.Args)
+	if len(ev.Args) != argNum {
+		return fmt.Errorf("%s: invalid number of args: got %d, want %d", parsingErrPrefix, len(ev.Args), argNum)
+	}
+	id := ev.Args[1]
+	typehash := typeHash(ev.Args[2])
+	// key := uintptr(ev.Args[3])
+	is2 := ev.Args[4] > 0
+	length := uint64(ev.Args[5])
+	kind := traceMapKind(ev.Args[6])
+	stackId := ev.Args[7]
+	if _, ok := gen.stacks[stackId]; !ok {
+		gen.stacks[stackId] = newStack(stackId)
+	}
+	stck := gen.stacks[stackId]
+	stck.num++
+	var info *mapInfo
+	var ok bool
+	if info, ok = gen.maps[id]; !ok {
+		info = &mapInfo{
+			id:       id,
+			typehash: typehash,
+			kind:     traceMapUnknown,
+			keys:     make(map[uintptr]uint64),
+			hint:     0, // ???
+			startCap: 0, // TODO: ???
+			endCap:   0,
+			extra: mapExtraInfo{
+				writeStacks: make(map[*stack]bool),
+				readStacks:  make(map[*stack]bool),
+			},
+		}
+		gen.maps[id] = info
+	}
+
+	info.typehash = typehash
+	info.kind = kind
+	info.length = max(info.length, length)
+	if is2 {
+		info.extra.read2++
+	} else {
+		info.extra.read1++
+	}
+	//info.keys[key] = value
+	if _, ok := info.extra.readStacks[stck]; !ok {
+		info.extra.readStacks[stck] = true
 	}
 	return nil
 }
@@ -364,6 +424,7 @@ func (gen *generation) readGrowMap(ev *raw.Event) error {
 			endCap:   capacity,
 			extra: mapExtraInfo{
 				writeStacks: make(map[*stack]bool),
+				readStacks:  make(map[*stack]bool),
 			},
 		}
 		gen.maps[id] = info
@@ -411,6 +472,7 @@ func (gen *generation) readNewMap(ev *raw.Event) error {
 			endCap:   capacity,
 			extra: mapExtraInfo{
 				writeStacks: make(map[*stack]bool),
+				readStacks:  make(map[*stack]bool),
 			},
 		}
 		gen.maps[id] = info

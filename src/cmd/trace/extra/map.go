@@ -107,6 +107,11 @@ func ProcessExtraMapTrace(trc io.Reader, traceListFile, typesFile string) error 
 				if err := gen.readGrowMap(&ev); err != nil {
 					return err
 				}
+			case go122.EvMapAccess:
+				mapEvents++
+				if err := gen.readMapAccess(&ev); err != nil {
+					return err
+				}
 			case go122.EvMapAssign:
 				mapEvents++
 				if err := gen.readMapAssign(&ev); err != nil {
@@ -140,13 +145,13 @@ func ProcessExtraMapTrace(trc io.Reader, traceListFile, typesFile string) error 
 			}
 		}
 	}
+	if debug > 0 {
+		gs.printGlobalStat()
+	}
 	stacksBeforeFilter := len(gs.globalStacks)
 	ok, err := gs.filterStacks()
 	if err != nil {
 		return err
-	}
-	if debug > 0 {
-		gs.printGlobalStat()
 	}
 	out := os.Stdout
 	if !ok {

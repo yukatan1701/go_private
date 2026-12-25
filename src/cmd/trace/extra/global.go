@@ -48,6 +48,7 @@ import (
 
 type globalExtra struct {
 	writeStacks map[string]bool
+	readStacks  map[string]bool
 	maxLength   uint64
 }
 
@@ -342,6 +343,7 @@ func (g *globalStat) addToGlobalStacks(gen *generation, st *stack) (*globalStack
 		maps:    make(map[typeHash]map[globalChain]*allocInfo),
 		extra: globalExtra{
 			writeStacks: make(map[string]bool),
+			readStacks:  make(map[string]bool),
 		},
 	}
 	if _, ok := gen.mapAllocStacks[st]; ok {
@@ -381,6 +383,13 @@ func (g *globalStat) addGeneration(gen *generation) error {
 					gsAlloc.extra.maxLength = max(gsAlloc.extra.maxLength, info.length)
 				}
 			}
+			for rs := range info.extra.readStacks {
+				if gs, ok := g.globalStacks[rs.hash]; ok {
+					topFrame := gs.frames[0].str
+					gsAlloc.extra.readStacks[topFrame] = true
+					gsAlloc.extra.maxLength = max(gsAlloc.extra.maxLength, info.length)
+				}
+			}
 		}
 	}
 	return nil
@@ -412,7 +421,7 @@ func (g *globalStat) filterStacks() (ok bool, err error) {
 		}
 		// Exclude stacks that are rare or have fewer than two distinct
 		// capacities.
-		if stack.num < stackNumThreshold || len(stack.newCaps) < 2 {
+		if stack.num < stackNumThreshold /*|| len(stack.newCaps) < 2 */ {
 			delete(g.globalStacks, hash)
 		}
 	}

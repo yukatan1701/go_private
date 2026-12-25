@@ -253,6 +253,10 @@ func (g *globalStat) printGlobalStat() {
 			for ws, isGrow := range gs.extra.writeStacks {
 				printDebug("\t%s (isGrow=%v)\n", ws, isGrow)
 			}
+			printDebug("Read callsites:\n")
+			for rs := range gs.extra.readStacks {
+				printDebug("\t%s\n", rs)
+			}
 			printDebug("Max length=%d\n", gs.extra.maxLength)
 		}
 	}
