@@ -37,6 +37,7 @@ import (
 	"cmd/link/internal/loader"
 	"cmd/link/internal/sym"
 	"debug/elf"
+	"encoding/binary"
 	"fmt"
 	"internal/buildcfg"
 	"io"
@@ -539,6 +540,11 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 	var typeCount int
 	if buildcfg.Experiment.TypeAlloc && ctxt.BuildMode != BuildModePlugin && !ctxt.linkShared {
 		ctxt.typeAllocIndices = make(map[loader.Sym]uint32)
+		if ctxt.IsELF && ctxt.BuildMode != BuildModeCArchive {
+			// Reserve the format version and descriptor count.
+			ctxt.typeAllocMetadata = make([]byte, 8)
+			binary.LittleEndian.PutUint32(ctxt.typeAllocMetadata, 1)
+		}
 	}
 	for s := loader.Sym(1); s < nsym; s++ {
 		if (!ctxt.IsExternal() && ldr.IsFileLocal(s) && !ldr.IsFromAssembly(s) && ldr.SymPkg(s) != "") || (ctxt.LinkMode == LinkInternal && ldr.SymType(s) == sym.SCOVERAGE_COUNTER) {
@@ -605,17 +611,23 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 					// Zero is reserved for allocations without a static type.
 					ctxt.typeAllocIndices[s] = uint32(typeCount)
 				}
-				if debugTypes >= 2 && debugTypes <= 4 {
+				if debugTypes >= 2 && debugTypes <= 4 || ctxt.typeAllocMetadata != nil {
 					data := ldr.Data(s)
 					// abi.Type.Hash follows Size_ and PtrBytes.
 					hash := ctxt.Arch.ByteOrder.Uint32(data[2*ctxt.Arch.PtrSize:])
-					if debugTypes == 4 {
+					if debugTypes == 4 || ctxt.typeAllocMetadata != nil {
 						size := decodetypeSize(ctxt.Arch, data)
 						pointers := decodetypePtrdata(ctxt.Arch, data) != 0
-						fmt.Fprintf(typeReport, "index=%d hash=0x%08x size=%d pointers=%t %s\n", typeCount, hash, size, pointers, name)
-					} else if debugTypes == 3 {
+						if ctxt.typeAllocMetadata != nil {
+							ctxt.appendTypeAllocMetadata(uint32(typeCount), hash, uint64(size), pointers, strings.TrimPrefix(name, "type:"))
+						}
+						if debugTypes == 4 {
+							fmt.Fprintf(typeReport, "index=%d hash=0x%08x size=%d pointers=%t %s\n", typeCount, hash, size, pointers, name)
+						}
+					}
+					if debugTypes == 3 {
 						fmt.Fprintf(typeReport, "0x%08x %s pointers=%t\n", hash, name, decodetypePtrdata(ctxt.Arch, data) != 0)
-					} else {
+					} else if debugTypes == 2 {
 						fmt.Fprintf(typeReport, "0x%08x %s\n", hash, name)
 					}
 				}
@@ -642,6 +654,9 @@ func (ctxt *Link) symtab(pcln *pclntab) []sym.SymKind {
 		count.SetType(sym.SNOPTRDATA)
 		count.Grow(4)
 		count.SetUint32(ctxt.Arch, 0, uint32(typeCount))
+	}
+	if ctxt.typeAllocMetadata != nil {
+		binary.LittleEndian.PutUint32(ctxt.typeAllocMetadata[4:], uint32(typeCount))
 	}
 	if debugTypes > 0 {
 		fmt.Fprintf(typeReport, "Go type descriptors: %d\n", typeCount)

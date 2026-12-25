@@ -476,6 +476,12 @@ func Main(arch *sys.Arch, theArch Arch) {
 
 	bench.Start("hostlink")
 	ctxt.hostlink()
+	if ctxt.typeAllocMetadata != nil {
+		exitIfErrors()
+		if err := appendTypeAllocSection(*flagOutfile, ctxt.typeAllocMetadata); err != nil {
+			Exitf("cannot write type allocation metadata: %v", err)
+		}
+	}
 	if ctxt.Debugvlog != 0 {
 		ctxt.Logf("%s", ctxt.loader.Stat())
 		ctxt.Logf("%d liveness data\n", liveness)

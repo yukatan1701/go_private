@@ -119,7 +119,8 @@ type Link struct {
 	// after the symbol's been created in the output mmap.
 	generatorSyms map[loader.Sym]generatorFunc
 
-	typeAllocIndices map[loader.Sym]uint32 // dense indices for retained type descriptors
+	typeAllocIndices  map[loader.Sym]uint32 // dense indices for retained type descriptors
+	typeAllocMetadata []byte                // binary report for the final ELF file
 }
 
 type cgodata struct {
